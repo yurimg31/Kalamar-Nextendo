@@ -5,7 +5,6 @@ on:
     - cron: '35 6 * * *'
 permissions:
   contents: write
-  pull-requests: write
 jobs:
   propose:
     if: github.repository == 'yurimg31/Kalamar-Nextendo'
@@ -27,6 +26,4 @@ jobs:
           if git merge-base --is-ancestor "$commit" HEAD; then exit 0; fi
           branch="sync/kalamar-$tag"
           git push origin "$commit:refs/heads/$branch"
-          if [ -z "$(gh pr list --state all --head "$branch" --json number --jq '.[0].number // empty')" ]; then
-            gh pr create --base community/nextendo --head "$branch" --title "Integrate official Kalamar $tag" --body "Check the Windows installation, Nextendo plaza, private-room hosting and joining before publishing a community release."
-          fi
+          echo "Official Kalamar $tag is ready to review. [Compare changes and open a pull request](https://github.com/$GITHUB_REPOSITORY/compare/community%2Fnextendo...sync%2Fkalamar-$tag?expand=1)." >> "$GITHUB_STEP_SUMMARY"
