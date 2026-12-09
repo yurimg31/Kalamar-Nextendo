@@ -141,7 +141,7 @@
     {
       "path": "engine/runtime/kalamar.ico",
       "sha256": "b28549b6134dd9530871bf09cb265491de74f86ecad10c4d7525b644445d54dd",
-      "what": "Icon of the game executable: the launcher's icon (the same file as launcher/src-tauri/icons/icon.ico)."
+      "what": "Original Kalamar game executable icon."
     },
     {
       "path": "engine/runtime/totk.ico",
@@ -165,8 +165,8 @@
     },
     {
       "path": "launcher/app-icon.svg",
-      "sha256": "55f660b93cc94ae77a22511feca5ea28e84dde5a9c4f21b0b44c6ba44f44f502",
-      "what": "Source of the launcher's icon, a hand-written SVG."
+      "sha256": "195966967f838c451c44c2c26eb5cdce737e0b3dc0cca3a7b3831673a255a232",
+      "what": "Community launcher mark: Kalamar ink drop and the Nextendo X badge, drawn in SVG."
     },
     {
       "path": "launcher/docs/discord-assets/act_done.png",
@@ -250,87 +250,87 @@
     },
     {
       "path": "launcher/src-tauri/icons/128x128.png",
-      "sha256": "95cec80d7dcfdb40ee447333b109091b6d6b852d1aee08da9a54cfe74592f802",
+      "sha256": "696298d11199b1ebba069d2594dbc6e035aa3bcd100b76103cf20f5d161b5ad9",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/128x128@2x.png",
-      "sha256": "53e2ccf7871ea515d642ed34f91e7eca75867c2f5970486e7ebbbd064c743177",
+      "sha256": "482fee3632910e632890e1bcddb28d0542df1a48e13e0df432fbf3802f1c7977",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/32x32.png",
-      "sha256": "0a86bae7200bdd23ee17b6eba4df27fd1934af1652d8c9a483f9a16a5b2b855e",
+      "sha256": "5a5e4d5bad5aaf7d85b76273dd9725bb6245a306d8b4a9510962db3d196a2ef3",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/64x64.png",
-      "sha256": "6d19dd68c58c04496dfac4797aecbe15f50e8a0a2c5ca81a079f8add32214d11",
+      "sha256": "4a8d8f1f7235f47ebf3f6bec41a85fcbcec60d019d2e2002f7c3dd780a2534f2",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/Square107x107Logo.png",
-      "sha256": "ce0355ca7afbbc050a78db68b935c542fa52cc5706c433f4a0cbca76cf1355e6",
+      "sha256": "9431533e1a7bbd692aab681b712f24146623f4c6409c28ed9e8bb3ad9bb66cdd",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/Square142x142Logo.png",
-      "sha256": "29a0d7507d1e747c0250efa35c97316101289165ebebb2e0575b3d7f2896b3ef",
+      "sha256": "e76394b6bf79bd506ab3731d43a7e133ebadec377871c8f49d34467646f17cb2",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/Square150x150Logo.png",
-      "sha256": "079a89e5b05259cd9bc98e9e94153e17f64e6d68db086526dc862468d32b8a7a",
+      "sha256": "e55f5affe7ec0caa4abe9005257ef71a5fb0326af713c4b3cad393d6de06eabe",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/Square284x284Logo.png",
-      "sha256": "d7df9f469db85eea75e284c49a90277fdf86518764dda414dfd47405fc405176",
+      "sha256": "b675e5765582e422a384083772a7e39e51f6ab2c1e487f8a39c006977826677a",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/Square30x30Logo.png",
-      "sha256": "1188f723dbca8ea6795e18c473954dedb3edcbf7243ee35b2d012f89fed3413a",
+      "sha256": "c121aa5bb068559dc878727a58254a918e357de7f312beb2677230b5f838deda",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/Square310x310Logo.png",
-      "sha256": "c3ad666819cd30ff7bc1e8369c087626f3e2aff696f0f90a48580e40cf8b88c1",
+      "sha256": "e429985d63bbf132a133bc74e4aed45c69c10b66f76392ad38ad3f80e23e64c5",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/Square44x44Logo.png",
-      "sha256": "7d57cb1597b4dd2499b904578a5b90704c85c3502f0ccc1fed7e88729566c59b",
+      "sha256": "5b553afaa6e87df12fac8f4a790c4d123af624089958499aee1ba5a9ac00945b",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/Square71x71Logo.png",
-      "sha256": "9867cbfdc64d169057b97a2d545167db6acf4441c81371ce42932d6a8b187ef6",
+      "sha256": "9f2edf08d87f5d3f372a1189c533c4ff32717389593b1eede10aa3efc7c34fda",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/Square89x89Logo.png",
-      "sha256": "30dc5cd8fd57d26e679d8cd57f6e19fc3ac426683b6176a39c20f584036f3df3",
+      "sha256": "8c6f5dbcf73ba08b75091c882334057cb437178914fddccb922452fd7f56259c",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/StoreLogo.png",
-      "sha256": "85f3b523513292a6f462cb8537ac38b78acd942b9e1700805288c1fd48163628",
+      "sha256": "b4ea876fb6e0415231132f8f3606b7cd6e17433d68860801f7496990fe6927f2",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/icon.icns",
-      "sha256": "935cfe231a35e4ca96cb3d7fb8b86b1db52d9717776114dcd7275da766b68403",
+      "sha256": "a62b6fad76c2e548decf943006ff59adc30e8c4d9ab9b31628a34d6c2bf80dea",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/icon.ico",
-      "sha256": "b28549b6134dd9530871bf09cb265491de74f86ecad10c4d7525b644445d54dd",
+      "sha256": "cdf916f3156c17f50fa22780e867f3fc2f8888c1529572f203302b9757b97186",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     },
     {
       "path": "launcher/src-tauri/icons/icon.png",
-      "sha256": "12c336519a43deab762eb96495b1da07d4f0147f3028c240550f2da72c4037c0",
+      "sha256": "347f222b3eac68aa568255b168f50ddd50c1e1740f185245deea826f49f40fc0",
       "what": "The launcher's icon at one size: original artwork made for the project (source: launcher/app-icon.svg)."
     }
   ],

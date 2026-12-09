@@ -34,6 +34,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -m unittest discover -s community/bridge
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File community/test-update.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python community/package.py package community/vendor launcher/src-tauri/target/release/kalamar.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -c "import shutil; shutil.make_archive('Kalamar-Nextendo-Windows-x64','zip','package')"
@@ -41,3 +43,22 @@ jobs:
         with:
           name: Kalamar-Nextendo-Windows-x64
           path: Kalamar-Nextendo-Windows-x64.zip
+  publish:
+    if: startsWith(github.ref, 'refs/tags/nextendo-v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@v4
+        with:
+          name: Kalamar-Nextendo-Windows-x64
+      - name: Publish the tested edition for the desktop updater
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$GITHUB_REF_NAME" = "nextendo-v$(tr -d '\r\n' < community/VERSION)"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then exit 0; fi
+          gh release create "$GITHUB_REF_NAME" Kalamar-Nextendo-Windows-x64.zip --verify-tag --generate-notes --title "Kalamar-Nextendo $(cat community/VERSION)"
