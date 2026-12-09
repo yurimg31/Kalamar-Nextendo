@@ -23,6 +23,8 @@
 #include "cfg.h"
 #include "fs.h"
 #include "host.h"
+#include "nextendo_account.h"
+#include "nextendo_play_report.h"
 #include "ov.h"
 #include "platform/platform.h"
 #include "save_profile.h"
@@ -261,7 +263,33 @@ static void ov_aruid(Cpu *c) { ret_x(c, 1); }
 
 // nn::prepo: play reports stay local (no Nintendo servers)
 static volatile int64_t reports;
+static void trace_session_report(uint64_t report) {
+    static const char event[] = "erepo_network_matchmake_result";
+    static const char error_event[] = "erepo_network_error";
+    if (!mem_guest_readable(report, 64)) return;
+    const char *name = (const char *)(uintptr_t)report;
+    int network_error = !memcmp(name, error_event, sizeof error_event);
+    if (!network_error && memcmp(name, event, sizeof event)) return;
+    // Splatoon 3 12.0.0 SDK PlayReportImpl: SetBuffer stores the pointer and
+    // capacity at +40/+48, and GetSize returns the byte count at +56.
+    uint64_t buf[3];
+    memcpy(buf, (const void *)(uintptr_t)(report + 40), sizeof buf);
+    SessionReport fields;
+    int status = -1;
+    if (buf[2] && buf[2] <= buf[1] && buf[2] <= 65536 && mem_guest_readable(buf[0], buf[2]))
+        status = read_session_report((const uint8_t *)(uintptr_t)buf[0], (size_t)buf[2], network_error, &fields);
+    if (status > 0 && network_error)
+        rt_log("nextendo: NetworkError ErrorLevel=%s CommonError=%s ApplicationErrorId=%s SectionTime_sec=%s",
+               fields.error_level, fields.common_error, fields.application_error, fields.section_seconds);
+    else if (status > 0)
+        rt_log("nextendo: CreateSession Mode=%s LocalPlayerNum=%s Result=%s ElapsedTime_msec=%s",
+               fields.mode, fields.players, fields.result, fields.elapsed);
+    else if (status < 0)
+        rt_log("nextendo: matchmaking report could not be decoded (size=%llu)", (unsigned long long)buf[2]);
+}
 static void ov_report_save(Cpu *c) {   // Result PlayReport::Save() and Save(const account::Uid &)
+    const char *trace = getenv("KLM_TRACE_CREATE_SESSION");
+    if (trace && !strcmp(trace, "1")) trace_session_report(arg_x(c, 0));
     int64_t n = plat_inc64(&reports);
     if (n % 100 == 1) rt_log("prepo: play report kept local (not sent), %lld so far", (long long)n);
     ret_x(c, 0);
@@ -491,6 +519,14 @@ static int valid_handle(const UserHandle *h) {
     return 0;
 }
 
+// The network account belongs to the open local user, without changing its save identity.
+int account_handle_open(const void *handle) {
+    plat_mutex_lock(&account_lock);
+    int open = valid_handle(handle);
+    plat_mutex_unlock(&account_lock);
+    return open;
+}
+
 // void Initialize()
 static void ov_account_initialize(Cpu *c) {
     uint64_t uid[2];
@@ -714,6 +750,13 @@ static void ov_current_time(Cpu *c) {
     *out = posix_now();
     ret_x(c, 0);
 }
+static void ov_network_time(Cpu *c) {
+    int64_t *out = arg_p(c, 0);
+    if (!out) { ret_x(c, TIME_R_INVALID); return; }
+    int64_t network = nextendo_network_time();
+    *out = network ? network : posix_now();
+    ret_x(c, 0);
+}
 
 // Result GetStandardUserSystemClockCurrentTimespec(timespec *) and the adjustable clock's: the host's UTC with its
 // sub-second part. The SDK's C library can be pointed at either one for clock_gettime(CLOCK_REALTIME) (sdk+0x91c80
@@ -788,6 +831,12 @@ static void ov_snapshot_create(Cpu *c) {
     if (!local_calendar(now, &n.user_calendar, &n.user_info)) rt_fatal("nn::time: the host clock is out of range");
     n.network_calendar = n.user_calendar;
     n.network_info = n.user_info;
+    int64_t network = nextendo_network_time();
+    if (network) {
+        n.network_time = network;
+        n.network.offset = network - steady.value;
+        if (!local_calendar(network, &n.network_calendar, &n.network_info)) { ret_x(c, TIME_R_INVALID); return; }
+    }
     n.steady = steady;
     location_name(n.location);
     n.automatic_correction = 1;
@@ -1138,7 +1187,7 @@ HOST_OVERRIDE("_ZN2nn4time10InitializeEv", ov_time_initialize);
 HOST_OVERRIDE("_ZN2nn4time8FinalizeEv", ov_time_finalize);
 HOST_OVERRIDE("_ZN2nn4time13IsInitializedEv", ov_time_ready);
 HOST_OVERRIDE("_ZN2nn4time23StandardUserSystemClock14GetCurrentTimeEPNS0_9PosixTimeE", ov_current_time);
-HOST_OVERRIDE("_ZN2nn4time26StandardNetworkSystemClock14GetCurrentTimeEPNS0_9PosixTimeE", ov_current_time);
+HOST_OVERRIDE("_ZN2nn4time26StandardNetworkSystemClock14GetCurrentTimeEPNS0_9PosixTimeE", ov_network_time);
 HOST_OVERRIDE("_ZN2nn4time41GetStandardUserSystemClockCurrentTimespecEP8timespec", ov_current_timespec);
 HOST_OVERRIDE("_ZN2nn4time43GetAdjustableUserSystemClockCurrentTimespecEP8timespec", ov_current_timespec);
 HOST_OVERRIDE("_ZN2nn4time19StandardSteadyClock3nowEv", ov_steady_now);

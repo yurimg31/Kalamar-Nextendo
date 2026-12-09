@@ -45,6 +45,7 @@ static struct {
                            LPWSAOVERLAPPED_COMPLETION_ROUTINE);
     int (WSAAPI *poll)(LPWSAPOLLFD, ULONG, INT);
     ULONG (WINAPI *adapters)(ULONG, ULONG, PVOID, PIP_ADAPTER_ADDRESSES, PULONG);
+    __typeof__(&GetBestRoute2) best_route;
     int ready;
 } ws;
 
@@ -71,6 +72,7 @@ int lan_host_init(char *err, size_t cap) {
     SYM(ws2_32, wsaioctl, "WSAIoctl");
     SYM(ws2_32, poll, "WSAPoll");
     SYM(iphlpapi, adapters, "GetAdaptersAddresses");
+    ws.best_route = (__typeof__(ws.best_route))plat_lib_sym(iphlpapi, "GetBestRoute2");
     WSADATA d;
     int r = ws.startup(MAKEWORD(2, 2), &d);
     if (r) return snprintf(err, cap, "WSAStartup failed (%d)", r), 0;
@@ -202,7 +204,7 @@ void lan_host_close(LanHost *h) {
 // ---- adapters
 typedef int (*AdapterFn)(void *ctx, const IP_ADAPTER_ADDRESSES *a, uint32_t ip, uint32_t mask, uint32_t gw);
 
-static void each_address(AdapterFn fn, void *ctx) {
+static void each_address(AdapterFn fn, void *ctx, ULONG dns_flags) {
     ULONG size = 16 << 10;
     IP_ADAPTER_ADDRESSES *list = NULL;
     for (int tries = 0; tries < 4; tries++) {
@@ -210,9 +212,9 @@ static void each_address(AdapterFn fn, void *ctx) {
         list = malloc(size);
         if (!list) return;
         ULONG r = ws.adapters(AF_INET, GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
-                                           GAA_FLAG_SKIP_DNS_SERVER, NULL, list, &size);
+                                           dns_flags, NULL, list, &size);
         if (r == ERROR_SUCCESS) break;
-        if (r != ERROR_BUFFER_OVERFLOW) {
+        if (r != ERROR_BUFFER_OVERFLOW || tries == 3) {
             free(list);
             return;
         }
@@ -253,7 +255,7 @@ static int pick_one(void *ctx, const IP_ADAPTER_ADDRESSES *a, uint32_t ip, uint3
 int lan_host_detect(uint32_t *ip, uint32_t *mask, uint32_t *gateway, char *desc, size_t cap) {
     Pick p = {.score = -1};
     if (!ws.ready) return 0;
-    each_address(pick_one, &p);
+    each_address(pick_one, &p, GAA_FLAG_SKIP_DNS_SERVER);
     if (p.score < 0) return 0;
     *ip = p.ip, *mask = p.mask, *gateway = p.gw;
     snprintf(desc, cap, "%s", p.desc);
@@ -273,7 +275,46 @@ static int find_one(void *ctx, const IP_ADAPTER_ADDRESSES *a, uint32_t ip, uint3
 int lan_host_find(uint32_t ip, uint32_t *mask, uint32_t *gateway) {
     Find f = {.ip = ip};
     if (!ws.ready) return 0;
-    each_address(find_one, &f);
+    each_address(find_one, &f, GAA_FLAG_SKIP_DNS_SERVER);
     if (f.found) *mask = f.mask, *gateway = f.gw;
     return f.found;
+}
+
+typedef struct {
+    NET_IFINDEX index;
+    uint32_t *values;
+    int found;
+} RouteConfig;
+
+static int route_config_one(void *ctx, const IP_ADAPTER_ADDRESSES *a, uint32_t ip, uint32_t mask, uint32_t gw) {
+    RouteConfig *route = ctx;
+    uint32_t *v = route->values;
+    if (a->IfIndex != route->index || BE32(ip) != v[0]) return 0;
+    v[1] = BE32(mask);
+    v[2] = BE32(gw);
+    int n = 3;
+    for (IP_ADAPTER_DNS_SERVER_ADDRESS *dns = a->FirstDnsServerAddress; dns && n < 5; dns = dns->Next) {
+        struct sockaddr *sa = dns->Address.lpSockaddr;
+        if (sa && sa->sa_family == AF_INET)
+            v[n++] = ((struct sockaddr_in *)sa)->sin_addr.s_addr;
+    }
+    route->found = 1;
+    return 1;
+}
+
+int lan_host_route_config(const uint8_t destination[4], uint32_t values[5]) {
+    // Query the routing table locally, including on machines with several adapters.
+    char err[128];
+    if (!lan_host_init(err, sizeof err) || !ws.best_route) return 0;
+    SOCKADDR_INET dst = {0}, src = {0};
+    MIB_IPFORWARD_ROW2 row;
+    dst.Ipv4.sin_family = AF_INET;
+    memcpy(&dst.Ipv4.sin_addr, destination, 4);
+    int ok = ws.best_route(NULL, 0, NULL, &dst, 0, &row, &src) == NO_ERROR;
+    if (!ok || src.si_family != AF_INET || !src.Ipv4.sin_addr.s_addr) return 0;
+    memset(values, 0, 5 * sizeof *values);
+    values[0] = src.Ipv4.sin_addr.s_addr;
+    RouteConfig route = {.index = row.InterfaceIndex, .values = values};
+    each_address(route_config_one, &route, 0);
+    return route.found;
 }

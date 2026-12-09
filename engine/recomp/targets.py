@@ -62,6 +62,16 @@ TOTK_VERSIONS = {
 # nvnBootstrapLoader call is the bl at main+0x452917c. nnMain calls SetFocusHandlingMode only after it (return address
 # main+0x15c6ec4), so that call is no checkpoint of --boot here.
 SPLATOON3 = {
+    'splatoon3-v1200': Target(
+        name='splatoon3-v1200', game='Splatoon 3', title_id='0100C2500FC20000', display_version='12.0.0',
+        modules=('main', 'sdk'),
+        exefs_sha256={
+            'main': '93af90008b3ca90fab40c7426708a665f94446278bd49875722e8187bf45ec4f',
+            'sdk': 'bbf188f6b37c59ce8885532415a2520d41c5297759f3d50054bb97337783b040',
+            'rtld': '347243c2f161e7ff774d00cd44a0c9eaf439003e5ddcea061c398191ee83256e',
+        },
+        patches='recomp/patches-splatoon3-v1200.txt', family='splatoon3', sdk_20_5=True, movie=False,
+        boot_nvn=0x4536880, init_arrays={'main': 6778, 'sdk': 83}, exe='splat3'),
     'splatoon3-v1120': Target(
         name='splatoon3-v1120', game='Splatoon 3', title_id='0100C2500FC20000', display_version='11.2.0',
         modules=('main', 'sdk'),

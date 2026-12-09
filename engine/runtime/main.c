@@ -42,6 +42,7 @@
 #include "platform/platform.h"
 #include "auto_match.h"
 #include "mgyro_bench.h"
+#include "nextendo_account.h"
 #include "save_profile.h"
 #include "scene_start.h"
 #include "sha256.h"
@@ -709,12 +710,15 @@ int main(int argc, char **argv) {
         return 2;
     }
     const char *mode = NULL;
+    int with_nextendo = 0;
     for (int i = 1; i < argc; i++) {
         const char **path = !strcmp(argv[i], "--exefs") ? &cfg.exefs : !strcmp(argv[i], "--romfs") ? &cfg.romfs
                           : !strcmp(argv[i], "--profile") ? &cfg.profile : NULL;
         if (path) {
             if (++i == argc) return usage(argv[0]);
             *path = argv[i];
+        } else if (!strcmp(argv[i], "--nextendo-account-stdin") && !with_nextendo) {
+            with_nextendo = 1;
         } else if (!strcmp(argv[i], "--seconds")) {
             char *end;
             if (++i == argc) return usage(argv[0]);
@@ -732,6 +736,10 @@ int main(int argc, char **argv) {
     }
     if (cfg.shot && !cfg.seconds) return usage(argv[0]);
     if (cfg.seconds && mode) return usage(argv[0]);
+    if (with_nextendo && (mode || !nextendo_read_account())) {
+        rt_log("nextendo: could not load the launch account");
+        return 2;
+    }
     log_open(!mode);
     if (!mode) {
         cfg.boot = cfg.seconds > 0;   // --seconds starts the game like --boot, with its checkpoints

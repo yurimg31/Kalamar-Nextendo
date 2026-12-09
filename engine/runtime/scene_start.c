@@ -210,11 +210,13 @@ void scene_fn_hit(uint64_t addr, uint64_t lr, uint64_t x0) {
     start_on = 0;
     fnprof_off(FNPROF_SCENE);
     if (start_plaza) {
-        // The plaza's state (+0x6658) holds at +0x30 how the plaza is entered; the boot choice has just stored 1 there
+        // The plaza's state holds at +0x30 how the plaza is entered; the boot choice has just set it
         // (from Boot: the title screen, then the news). 6 is the value the game stores when it sends the player back to
         // the plaza after a network error (main+0x3b06890): the plaza then starts in free play. Measured: 0 and 1 show
         // the title, 6 does not.
-        uint64_t pz = scene_state(0x6658);
+        uint64_t pz = s3->plaza_state_slot ? scene_state(s3->plaza_state_slot) : 0;
+        // On 12.0.0 the boot code keeps the object it just updated in x21 until the scene request.
+        if (!strcmp(s3->target, "splatoon3-v1200") && pz != c->x[21]) pz = 0;
         if (!pz) {
             rt_log("start scene: the plaza's state was not found; the title screen stays");
         } else {

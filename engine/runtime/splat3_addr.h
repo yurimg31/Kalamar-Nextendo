@@ -16,6 +16,7 @@ typedef struct {
     uint64_t boot_plaza_call;          // bl request_scene ("Plaza") in the boot choice
     uint64_t boot_playermake_call;     // bl request_scene ("PlayerMake") in the boot choice
     uint64_t scene_states;             // data: the scene states' holder
+    uint32_t plaza_state_slot;         // offset of the plaza entry in the next scene's state table
     // auto_match.c
     uint64_t pia_browse_done;          // BrowseSessionJob::CompleteProcess
     uint64_t net_browse;               // the game's network system: browse

@@ -2835,7 +2835,7 @@ void automatch_init(void) {
     v = cfg_get("SPLAT3_MATCH_LOADOUT");
     if (v && *v && !plat_file_exists(v)) { bad_settings("SPLAT3_MATCH_LOADOUT: %s is not a file", v); return; }
     s3 = splat3_addr();
-    if (!s3) { bad_settings("SPLAT3_MATCH: no main offsets for target %s", rt_target.name); return; }
+    if (!s3 || !s3->room_commit) { bad_settings("SPLAT3_MATCH: no room offsets for target %s", rt_target.name); return; }
     main_base = ldr_module(0)->base;
     copy_setting(shots_dir, sizeof shots_dir, "SPLAT3_MATCH_SHOTS");
     copy_setting(host_name, sizeof host_name, "SPLAT3_MATCH_HOST");

@@ -10,9 +10,14 @@
 #include "splat3_addr.h"
 
 static const Splat3Addr rows[] = {
+    // Both boot sites call request_scene in this build. Room automation has no verified row yet.
+    {.target = "splatoon3-v1200",
+     .boot_choice = 0x375b1fc, .request_scene = 0x3d3c740, .boot_plaza_call = 0x375b330,
+     .boot_playermake_call = 0x375b2e8, .scene_states = 0x61025e8, .plaza_state_slot = 0x6928, .rule_names = 0x4f3e53c,
+     .romfs_tag = "c00"},
     {.target = "splatoon3-v1120",
      .boot_choice = 0x375338c, .request_scene = 0x3d2f440, .boot_plaza_call = 0x37534c0,
-     .boot_playermake_call = 0x3753478, .scene_states = 0x60f24e0,
+     .boot_playermake_call = 0x3753478, .scene_states = 0x60f24e0, .plaza_state_slot = 0x6658,
      .pia_browse_done = 0x974f10, .net_browse = 0x44ea9f0, .save_holder = 0x6097e78,
      .room_commit = 0x38f9930, .room_screen = 0x38f7ff0,
      .net_versus_out = 0x3d7c6f8, .net_versus_in = 0x3d7c844,
@@ -20,7 +25,7 @@ static const Splat3Addr rows[] = {
      .rule_names = 0x4f30499, .romfs_tag = "b20"},
     {.target = "splatoon3-v1130",
      .boot_choice = 0x3753ccc, .request_scene = 0x3d2fd80, .boot_plaza_call = 0x3753e00,
-     .boot_playermake_call = 0x3753db8, .scene_states = 0x60f34f0,
+     .boot_playermake_call = 0x3753db8, .scene_states = 0x60f34f0, .plaza_state_slot = 0x6658,
      .pia_browse_done = 0x974f10, .net_browse = 0x44eb360, .save_holder = 0x6098e88,
      .room_commit = 0x38fa270, .room_screen = 0x38f8930,
      .net_versus_out = 0x3d7d038, .net_versus_in = 0x3d7d184,
