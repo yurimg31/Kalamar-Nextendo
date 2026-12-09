@@ -1,4 +1,10 @@
-# Kalamar
+# Kalamar-Nextendo
+
+[Download Kalamar-Nextendo for Windows](https://github.com/yurimg31/Kalamar-Nextendo/releases) · [Installation and updates / Instalação](community/README.md)
+
+Kalamar-Nextendo is the community edition of [Kalamar](https://github.com/CyriacFR/Kalamar). Select an existing Windows installation, then open **Kalamar-Nextendo → Play → Open Nextendo Plaza** to visit the in-game lobby. Nextendo currently supports the edition's Splatoon 3 **12.0.0** engine. The official Kalamar game and community servers use the version supported by the upstream launcher.
+
+## Original Kalamar project
 
 **Kalamar** builds a native Windows version of a Nintendo Switch game *from your own copy of it*, on your own PC, and
 lets you play it offline with keyboard, mouse or gamepad. Multiplayer exists only if you choose to add a community

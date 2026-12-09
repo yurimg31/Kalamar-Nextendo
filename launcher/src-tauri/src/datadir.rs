@@ -172,10 +172,10 @@ static GUARD: OnceLock<std::fs::File> = OnceLock::new();
 /// The data folder, decided (and the old one moved) at the first call: `lib::run` makes it before anything else.
 pub fn current() -> &'static Resolved {
     RESOLVED.get_or_init(|| {
-        if let Some(root) = option_env!("KALAMAR_NEXTENDO_TEST_ROOT") {
-            let dir = Path::new(root).join("Build/work/nextendo-launcher-profile");
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            let dir = Path::new(&local).join("Kalamar-Nextendo").join("launcher-data");
             return Resolved { webview: Some(dir.join("webview")), dir, outcome: Outcome::Override {
-                var: "KALAMAR_NEXTENDO_TEST_ROOT".into(),
+                var: "Kalamar-Nextendo".into(),
             }};
         }
         let r = decide(&|k| std::env::var_os(k));

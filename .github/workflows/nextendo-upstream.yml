@@ -1,0 +1,32 @@
+name: Track official Kalamar releases
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '35 6 * * *'
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  propose:
+    if: github.repository == 'yurimg31/Kalamar-Nextendo'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          ref: community/nextendo
+      - name: Propose the latest upstream release for compatibility testing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag=$(gh api repos/CyriacFR/Kalamar/releases/latest --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git fetch https://github.com/CyriacFR/Kalamar.git "refs/tags/$tag"
+          commit=$(git rev-parse 'FETCH_HEAD^{commit}')
+          if git merge-base --is-ancestor "$commit" HEAD; then exit 0; fi
+          branch="sync/kalamar-$tag"
+          git push origin "$commit:refs/heads/$branch"
+          if [ -z "$(gh pr list --state all --head "$branch" --json number --jq '.[0].number // empty')" ]; then
+            gh pr create --base community/nextendo --head "$branch" --title "Integrate official Kalamar $tag" --body "Check the Windows installation, Nextendo plaza, private-room hosting and joining before publishing a community release."
+          fi

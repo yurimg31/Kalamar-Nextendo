@@ -136,12 +136,20 @@ pub async fn nextendo_verify(state: State<'_, AppState>) -> Result<String> {
     Ok(refreshed(&state.data_dir.join("nextendo")).await?.display_name)
 }
 
-// The development launcher explicitly names its prepared 12.0.0 installation at build time.
-// The webview cannot choose an executable, script, profile or command-line arguments.
-fn plaza_root() -> Option<&'static Path> {
-    let root = Path::new(option_env!("KALAMAR_NEXTENDO_TEST_ROOT")?);
-    (root.is_absolute() && ["Build/tools/python/python.exe", "Nextendo/testar_conta_no_jogo.py",
-        "Build/work/splatoon3-12.0.0/build/splat3.exe"].iter().all(|file| root.join(file).is_file())).then_some(root)
+// The installer writes this receipt beside the launcher when the local engine is ready.
+#[derive(serde::Deserialize)]
+struct Installation {
+    kalamar: std::path::PathBuf,
+    work: std::path::PathBuf,
+}
+
+fn plaza_root() -> Option<(std::path::PathBuf, Installation)> {
+    let root = std::env::current_exe().ok()?.parent()?.to_owned();
+    let install: Installation = serde_json::from_slice(&fs::read(root.join("installation.json")).ok()?).ok()?;
+    (install.kalamar.is_absolute() && install.work.is_absolute()
+        && install.kalamar.join("tools/python/python.exe").is_file()
+        && root.join("bridge/testar_conta_no_jogo.py").is_file()
+        && install.work.join("build/splat3.exe").is_file()).then_some((root, install))
 }
 
 #[tauri::command]
@@ -152,7 +160,7 @@ pub async fn nextendo_plaza(state: State<'_, AppState>) -> Result<()> {
     use crate::{launch::RunState, online};
     use std::io::Write;
     use std::process::{Command, Stdio};
-    let root = plaza_root().ok_or("install")?;
+    let (root, install) = plaza_root().ok_or("install")?;
     let selected = || online::load(&state.data_dir).provider_id() == online::NEXTENDO;
     if !selected() { return Err("provider"); }
     if state.game.status().state == RunState::Running || state.game2.status().state == RunState::Running {
@@ -169,9 +177,9 @@ pub async fn nextendo_plaza(state: State<'_, AppState>) -> Result<()> {
     };
     if !selected() { return Err("provider"); }
     tauri::async_runtime::spawn_blocking(move || {
-        let log = fs::File::create(root.join("Build/work/splatoon3-12.0.0/launcher-plaza.log")).map_err(|_| "storage")?;
-        let mut command = Command::new(root.join("Build/tools/python/python.exe"));
-        command.args(["-E", "-s", "-B", "-u", "-X", "utf8"]).arg(root.join("Nextendo/testar_conta_no_jogo.py"))
+        let log = fs::File::create(install.work.join("launcher-plaza.log")).map_err(|_| "storage")?;
+        let mut command = Command::new(install.kalamar.join("tools/python/python.exe"));
+        command.args(["-E", "-s", "-B", "-u", "-X", "utf8"]).arg(root.join("bridge/testar_conta_no_jogo.py"))
             .args(["--jogar", "--launcher"]).current_dir(root).stdin(Stdio::piped())
             .stdout(Stdio::from(log.try_clone().map_err(|_| "storage")?)).stderr(Stdio::from(log));
         #[cfg(windows)]

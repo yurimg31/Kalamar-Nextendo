@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Kalamar",
+  "productName": "Kalamar-Nextendo",
   "version": "0.4.0",
-  "identifier": "dev.kalamar.launcher",
+  "identifier": "dev.kalamar.nextendo",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Kalamar",
+        "title": "Kalamar-Nextendo",
         "width": 1280,
         "height": 800,
         "minWidth": 1100,
