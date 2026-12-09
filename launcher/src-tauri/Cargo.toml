@@ -1,6 +1,6 @@
 [package]
 name = "kalamar"
-version = "0.3.11"
+version = "0.4.0"
 description = "Kalamar launcher (unofficial fan project)"
 authors = ["The Kalamar contributors"]
 license = "MIT"

@@ -96,13 +96,15 @@ impl GameHost for TauriHost {
         crate::launch::close_open_game(&game, crate::launch::CLOSE_GRACE, crate::launch::CLOSE_FORCE_WAIT).map(|_| ()).map_err(|e| e.to_string())
     }
     /// The build, never the installation (`engine::build_label`): the runtime commit the game was compiled from, else the
-    /// one this launcher carries.
+    /// one this launcher carries, and the game version of the installed game (another one than this launcher's only
+    /// when the game update is still to be made).
     fn build_id(&self) -> String {
         let (installed, bundled) = runtime_commits(&self.0);
-        crate::proto::engine::build_label(installed.or(bundled).as_deref())
+        let game = self.other_game_version();
+        crate::proto::engine::build_label_for(installed.or(bundled).as_deref(), game.as_deref().unwrap_or(crate::proto::engine::GAME_VERSION))
     }
-    fn game_outdated(&self) -> bool {
-        self.root().is_some_and(|r| crate::installer::gamever::is_outdated_root(&r))
+    fn other_game_version(&self) -> Option<String> {
+        self.root().filter(|r| crate::installer::gamever::is_outdated_root(r)).and_then(|r| crate::installer::gamever::folder_version(&r))
     }
     fn engine(&self) -> Option<crate::proto::engine::EngineInfo> {
         let root = self.root()?;

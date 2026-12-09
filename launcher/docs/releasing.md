@@ -48,7 +48,7 @@ interface, no network access.
      private match connecting, a launch from the command line), an installation, a running game or another dialog, nor
      in the install wizard; it waits until the launcher has been idle for 1.5 s. The bar is compact (one line, no state
      text) while a match is on.
-   - **The game update** ("Game update available" with its class and duration, "Game update needed: Splatoon 3 11.3.0",
+   - **The game update** ("Game update available" with its class and duration, "Game update needed: Splatoon 3 12.0.1",
      buttons **Update** / **Later**, the existing flow) uses the same bar on every page but Play, which carries it in
      full. The launcher's update comes first: the new launcher usually carries the new engine code and sometimes the new
      game version, so what the game update would do is only known once the launcher is current. "Later" on a game update

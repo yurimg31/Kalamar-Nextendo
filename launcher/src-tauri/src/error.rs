@@ -29,6 +29,10 @@ pub enum AppError {
     /// An update is putting the new executable (or translator) of this game in place: a few seconds.
     #[error("the game is being replaced by its new version")]
     GameUpdating,
+    /// The installed game is of this other version than the launcher's (before its game update): it plays alone only,
+    /// no match with other players.
+    #[error("the installed game is Splatoon 3 {0}, not {needed}: update the game from the launcher", needed = crate::installer::gamever::CURRENT.display)]
+    GameVersion(String),
     #[error("feature disabled: {0}")]
     FeatureDisabled(String),
     #[error("{0}")]
@@ -58,6 +62,7 @@ impl AppError {
             AppError::AlreadyRunning => "already_running",
             AppError::NotRunning => "not_running",
             AppError::GameUpdating => "game_updating",
+            AppError::GameVersion(_) => "game_version",
             AppError::FeatureDisabled(_) => "feature_disabled",
             AppError::ModeConflict(_) => "mode_conflict",
             AppError::NotAvailable(_) => "not_available",
@@ -86,6 +91,8 @@ impl Serialize for AppError {
         let details = match self {
             AppError::NotInstalled(v) | AppError::ProfileIncomplete(v) => v.clone(),
             AppError::ProfileInvalid(d) => vec![d.clone()],
+            // The installed version, then the one needed.
+            AppError::GameVersion(v) => vec![v.clone(), crate::installer::gamever::CURRENT.display.to_string()],
             _ => Vec::new(),
         };
         let fields = match self {
@@ -108,6 +115,14 @@ mod tests {
         let v = serde_json::to_value(&e).unwrap();
         assert_eq!(v["kind"], "validation");
         assert_eq!(v["fields"][0]["key"], "fps_limit");
+    }
+
+    #[test]
+    fn a_game_of_another_version_names_both_versions() {
+        let v = serde_json::to_value(AppError::GameVersion("11.3.0".into())).unwrap();
+        assert_eq!(v["kind"], "game_version");
+        assert_eq!(v["details"], serde_json::json!(["11.3.0", crate::installer::gamever::CURRENT.display]));
+        assert_eq!(v["message"], format!("the installed game is Splatoon 3 11.3.0, not {}: update the game from the launcher", crate::installer::gamever::CURRENT.display));
     }
 
     #[test]

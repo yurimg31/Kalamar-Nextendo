@@ -25,10 +25,11 @@ export function pick(labels: Labels | undefined, lang: string): string {
   return labels[lang] || labels.en || Object.values(labels).find((v) => !!v) || "";
 }
 
-/** Human text for a backend error, translated by its kind. */
+/** Human text for a backend error, translated by its kind. `{from}` and `{to}` are its first two details as they are
+ *  (`game_version`: the installed game's version and the one needed). */
 export function errorText(e: AppError, t: TFn): string {
   const key = `err.${e.kind}` as Key;
   if (!(key in en)) return e.message;
   const details = e.details.map((d) => (`check.${d}` in en ? t(`check.${d}` as Key) : d)).join(", ");
-  return t(key, { message: e.message, details });
+  return t(key, { message: e.message, details, from: e.details[0] ?? "", to: e.details[1] ?? "" });
 }

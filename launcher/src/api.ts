@@ -27,6 +27,8 @@ export type Labels = Record<string, string>;
 export const NEXTENDO_PROVIDER = "nextendo";
 
 export const nextendoApi = {
+  plazaAvailable: () => call<boolean>("nextendo_plaza_available"),
+  plaza: () => call<void>("nextendo_plaza"),
   status: () => call<string | null>("nextendo_status"),
   login: () => call<string>("nextendo_login"),
   verify: () => call<string>("nextendo_verify"),

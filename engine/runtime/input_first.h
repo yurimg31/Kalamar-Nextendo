@@ -1,4 +1,4 @@
-// Input first for Splatoon 3 11.3.0 (TOTK_INPUT_FIRST, input_first.c): the controllers are read before the game logic
+// Input first for Splatoon 3 11.3.0 and 12.0.1 (TOTK_INPUT_FIRST, input_first.c): the controllers are read before the game logic
 // of the same frame instead of after it, so a frame's picture shows the input read in that frame.
 #pragma once
 

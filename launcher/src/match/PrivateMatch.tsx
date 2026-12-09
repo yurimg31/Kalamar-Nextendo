@@ -10,6 +10,7 @@ import type { Notice } from "../ctx";
 import { useMatchFlow } from "./MatchFlow";
 import { ServerPicker, relayText, selectedServer } from "../servers/ServerPicker";
 import { ServerSwitch } from "../servers/ServerMenu";
+import { GameCheckNotice, useGameCheck } from "../community/GameCheck";
 
 export const MODES: { id: MatchModeId; verified: boolean }[] = [
   { id: "turf", verified: true },
@@ -20,6 +21,12 @@ export const MODES: { id: MatchModeId; verified: boolean }[] = [
 ];
 
 type View = "choose" | "create" | "join";
+
+/** The installed game is of another version than the one this launcher builds (before its game update): it hosts and
+ *  joins no private match, like the community's matches; the page says so with the community's "update" notice. */
+function useOtherGame(): boolean {
+  return !!useGameCheck()?.old_version;
+}
 
 /** `checksum`, `version:2`, `field:host`... from the backend's validation error on the field `code`. */
 export function codeErrorText(raw: string, t: TFn): string {
@@ -136,6 +143,7 @@ function Create() {
   const sel = selectedServer(servers);
   const server = sel ? relayText(sel) : "";
   const hasName = !!player.profile?.name?.trim();
+  const otherGame = useOtherGame();
 
   // The rematch plan wins once; later changes of the rules keep its room.
   useEffect(() => {
@@ -147,7 +155,7 @@ function Create() {
   }, [flow.rematch]);
 
   useEffect(() => {
-    if (!server || (player.profile && !hasName)) return;
+    if (!server || (player.profile && !hasName) || otherGame) return;
     // The same room and round while only the rules change; a new server gives a new room.
     if (plan && plan.spec.players === players && plan.spec.mode === mode && plan.relay === server) return;
     const keep = plan && plan.relay === server ? plan : null;
@@ -163,7 +171,7 @@ function Create() {
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [players, mode, server, hasName, player.profile]);
+  }, [players, mode, server, hasName, player.profile, otherGame]);
 
   const remember = (patch: Partial<UiPrefs>) => { if (config) void api.setUiPrefs({ ...config.ui, ...patch }).then(setConfig).catch(() => {}); };
   const choosePlayers = (n: number) => { setPlayers(n); remember({ match_players: n }); };
@@ -263,7 +271,8 @@ function Create() {
             <div className="code-box code-skel"><span className="skeleton" style={{ height: "1rem", width: "90%" }} /><span className="skeleton" style={{ height: "1rem", width: "70%" }} /></div>
           )}
         </Card>
-        <button className="btn btn-big start-btn" disabled={!plan || starting} onClick={() => { play("confirm"); void start(); }}>
+        {otherGame && <GameCheckNotice />}
+        <button className="btn btn-big start-btn" disabled={!plan || starting || otherGame} onClick={() => { play("confirm"); void start(); }}>
           <IconPlay /> {starting ? t("mc.starting") : t("mc.start")}
         </button>
         <p className="hint">{t("mc.start.hint", { n: players })}</p>
@@ -287,6 +296,7 @@ function Join({ initial }: { initial: string }) {
   const [starting, setStarting] = useState(false);
   const [trustRelay, setTrustRelay] = useState(false);
   const hasName = !!player.profile?.name?.trim();
+  const otherGame = useOtherGame();
 
   useEffect(() => { if (initial) setText(initial); }, [initial]);
   // Another code: its relay is confirmed anew.
@@ -329,7 +339,7 @@ function Join({ initial }: { initial: string }) {
       <div className="stack">
         <Card title={t("mc.join.paste")}>
           <label className="sr-only" htmlFor="join-code">{t("mc.code.label")}</label>
-          <textarea id="join-code" className={`code-box mono ${bad ? "invalid" : ""}`} rows={4} value={text} placeholder="KLM1-XXXXX-XXXXX-XXXXX-…" spellCheck={false}
+          <textarea id="join-code" className={`code-box mono ${bad ? "invalid" : ""}`} rows={4} value={text} placeholder="KLM3-XXXXX-XXXXX-XXXXX-…" spellCheck={false}
             aria-invalid={!!bad} aria-describedby="join-msg" onChange={(e) => setText(e.target.value)} />
           <div className="row">
             <button className="btn btn-ghost" onClick={() => void paste()}>{t("mc.paste")}</button>
@@ -365,7 +375,8 @@ function Join({ initial }: { initial: string }) {
         {player.profile && !hasName && (
           <Card tone="warn"><p>{t("mc.needname")}</p><button className="btn" onClick={() => go("profile")}>{t("nav.locker")}</button></Card>
         )}
-        <button className="btn btn-big start-btn" disabled={!plan || starting || !hasName || (unknownRelay && !trustRelay)} onClick={() => { play("confirm"); void join(); }}>
+        {otherGame && <GameCheckNotice />}
+        <button className="btn btn-big start-btn" disabled={!plan || starting || !hasName || (unknownRelay && !trustRelay) || otherGame} onClick={() => { play("confirm"); void join(); }}>
           <IconJoin /> {starting ? t("mc.starting") : t("mc.join.go")}
         </button>
         <NoticeBar notice={err} />

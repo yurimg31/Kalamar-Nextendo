@@ -688,12 +688,12 @@ impl Run {
         if let Some(m) = needs.iter().find(|p| !p.is_file()) {
             return Err(Fail::new("layout_missing").with("path", s(m)));
         }
-        if let Some(old) = self.lay.previous_game() {
-            // An install made for the previous game version: the player's data comes along (a copy: the old game keeps
+        if let Some((v, old)) = self.lay.previous_game() {
+            // An install made for a previous game version: the player's data comes along (a copy: the old game keeps
             // working and keeps its own until this installation has passed its checks), and the launcher goes on using
             // the old folder until the cleanup step, after the self-checks.
             let (files, links) = gamever::carry_user_data(&old, &self.lay.game()).map_err(|e| Fail::io("userdata", e))?;
-            self.log(&format!("    your saves, profile and logs come along from {}: {files} files copied, {links} links left alone; the shader and pipeline caches are not carried (the new game builds its own as you play)", old.display()));
+            self.log(&format!("    your saves, profile and logs come along from {} ({}): {files} files copied, {links} links left alone; the shader and pipeline caches are not carried (the new game builds its own as you play)", old.display(), v.display));
             self.log(&format!("    the launcher keeps using {} until the new game has passed its checks", old.display()));
             return Ok(Flow::Done);
         }
@@ -747,26 +747,35 @@ impl Run {
 }
 
 impl Run {
-    /// The end of an install made over the previous game version, reached only once the new game's self-checks passed
+    /// The end of an install made over a previous game version, reached only once the new game's self-checks passed
     /// (this step comes after them, and a failed step ends the run): the launcher switches to the new game folder, and
-    /// the old one (about 14 GB) is deleted without following any link. If it cannot be deleted completely (a file in
-    /// use, a link it must not follow, a folder that is not inside the install folder), what is left is reported as a
-    /// warning and the next update tries again; the new game is installed all the same.
+    /// the old one (about 14 GB; every previous version's folder, when an earlier update left one behind) is deleted
+    /// without following any link. If one cannot be deleted completely (a file in use, a link it must not follow, a
+    /// folder that is not inside the install folder), what is left is reported as a warning and the next update tries
+    /// again; the new game is installed all the same.
     fn finish_upgrade(&mut self) {
-        let Some(old) = self.lay.previous_game() else { return };
+        if self.lay.previous_game().is_none() {
+            return;
+        }
         if !self.lay.game_exe().is_file() || !self.state.steps.get(StepId::Selftest.name()).is_some_and(|r| r.status == "done") {
             return;
         }
         (self.on_root)(&self.lay.game());
         self.log(&format!("    the launcher now uses {}", self.lay.game().display()));
-        let before = sys::dir_size(&old);
-        match gamever::remove_previous_game(&self.lay.root) {
-            Ok(Some(n)) => self.log(&format!("    the previous game folder {} is deleted ({n} entries, about {} MB freed)", old.display(), before / 1_000_000)),
-            Ok(None) => {}
-            Err(e) => {
-                self.log(&format!("    the previous game folder {} could not be deleted completely: {e}", old.display()));
-                self.update(true, |s| s.warnings.push("old_game_left".into()));
+        let sizes: Vec<(PathBuf, u64)> = gamever::previous_games(&self.lay.root).into_iter().map(|(_, p)| (p.clone(), sys::dir_size(&p))).collect();
+        let mut left = false;
+        for (old, r) in gamever::remove_previous_games(&self.lay.root) {
+            let before = sizes.iter().find(|s| s.0 == old).map_or(0, |s| s.1);
+            match r {
+                Ok(n) => self.log(&format!("    the previous game folder {} is deleted ({n} entries, about {} MB freed)", old.display(), before / 1_000_000)),
+                Err(e) => {
+                    self.log(&format!("    the previous game folder {} could not be deleted completely: {e}", old.display()));
+                    left = true;
+                }
             }
+        }
+        if left {
+            self.update(true, |s| s.warnings.push("old_game_left".into()));
         }
     }
 }
@@ -1112,8 +1121,8 @@ pub struct Existing {
     /// A previous executable is kept (`build-previous`).
     pub previous: bool,
     pub saves: bool,
-    /// The game in `game_root` is the previous game version (`gamever::PREVIOUS`): playable offline, but the game
-    /// update to the current version is needed (it builds a new folder beside it).
+    /// The game in `game_root` is this previous game version (one of `gamever::PREVIOUS`): playable offline, but the
+    /// game update to the current version is needed (it builds a new folder beside it).
     pub old_version: Option<String>,
 }
 
@@ -1122,7 +1131,7 @@ pub fn find_existing(cands: &[PathBuf]) -> Vec<Existing> {
     let mut seen: Vec<PathBuf> = Vec::new();
     let mut out = Vec::new();
     for c in cands {
-        let is_game_root = [GAME_DIR, gamever::PREVIOUS.game_dir].iter().any(|d| c.ends_with(Path::new("work").join(d)));
+        let is_game_root = std::iter::once(GAME_DIR).chain(gamever::PREVIOUS.iter().map(|v| v.game_dir)).any(|d| c.ends_with(Path::new("work").join(d)));
         let root = if is_game_root { c.parent().and_then(Path::parent).map(Path::to_path_buf) } else { Some(c.clone()) };
         let Some(root) = root else { continue };
         let key = PathBuf::from(root.display().to_string().to_ascii_lowercase());
@@ -1138,8 +1147,8 @@ pub fn find_existing(cands: &[PathBuf]) -> Vec<Existing> {
             _ => continue,
         };
         if !lay.game().is_dir() {
-            // An install made for the previous game version: its game is offered the update (and stays playable).
-            if let Some(old) = lay.previous_game() {
+            // An install made for a previous game version: its game is offered the update (and stays playable).
+            if let Some((v, old)) = lay.previous_game() {
                 out.push(Existing {
                     dir: root.display().to_string(),
                     kind,
@@ -1156,7 +1165,7 @@ pub fn find_existing(cands: &[PathBuf]) -> Vec<Existing> {
                     needs_files: true,
                     previous: false,
                     saves: crate::install::save_dir(&old).is_dir(),
-                    old_version: Some(gamever::PREVIOUS.display.to_string()),
+                    old_version: Some(v.display.to_string()),
                 });
             }
             continue;
@@ -1393,7 +1402,7 @@ pub struct UpdateCheck {
     pub eta_max: f64,
     /// The player chose to run it when the launcher closes (set by the launcher, not by the check).
     pub at_close: bool,
-    /// The installed game is the previous version (`gamever::PREVIOUS`, named here): the game update to
+    /// The installed game is a previous version (one of `gamever::PREVIOUS`, named here): the game update to
     /// `gamever::CURRENT` is needed, it asks for the update file, builds a new folder and then deletes the old one.
     /// `update` is `None` then; `eta` is a first install's estimate and `disk_need` the free space it asks for.
     pub game_from: Option<String>,
@@ -1410,7 +1419,7 @@ pub fn update_check(install_dir: &Path, bundle_dir: &Path) -> Option<UpdateCheck
     let (kind, _) = folder_kind(install_dir);
     if matches!(kind, "wizard" | "kit")
         && !lay.game_exe().is_file()
-        && let Some(old) = lay.previous_game().filter(|o| o.join("build").join("splat3.exe").is_file())
+        && let Some((v, _)) = lay.previous_game().filter(|(_, o)| o.join("build").join("splat3.exe").is_file())
     {
         let manifest = bundle::load_manifest(bundle_dir)?;
         let (disk_need, _, eta, _) = fresh_estimate(default_jobs());
@@ -1424,10 +1433,11 @@ pub fn update_check(install_dir: &Path, bundle_dir: &Path) -> Option<UpdateCheck
             eta,
             eta_max: eta,
             at_close: false,
-            game_from: Some(gamever::PREVIOUS.display.to_string()),
+            game_from: Some(v.display.to_string()),
             game_to: gamever::CURRENT.display.to_string(),
             disk_need,
-            old_bytes: sys::dir_size(&old),
+            // every old game folder goes at the end (normally the one)
+            old_bytes: gamever::previous_games(install_dir).iter().map(|(_, p)| sys::dir_size(p)).sum(),
         });
     }
     if !matches!(kind, "wizard" | "kit") || !lay.game_exe().is_file() || needs_player_files(&lay) {
@@ -1504,7 +1514,8 @@ pub fn plan(req: &InstallRequest, bundle_dir: Option<&Path>) -> Plan {
     let download_bytes = downloads.iter().filter(|d| d.needed).map(|d| d.bytes).sum();
     let (kind, foreign) = folder_kind(&lay.root);
     let existing = kind == "wizard" || kind == "kit";
-    let previous_bytes = lay.previous_game().map_or(0, |p| sys::dir_size(&p));
+    // Every old game folder is deleted at the end (normally one).
+    let previous_bytes = gamever::previous_games(&lay.root).iter().map(|(_, p)| sys::dir_size(p)).sum();
     let uses = run.space_steps(StepId::Prereqs);
     let disk_needed = space::needs(&uses).first().map_or(space::MARGIN, |n| n.1);
     let disk_peak_step = space::peak_step(&uses);
@@ -1526,7 +1537,7 @@ pub fn plan(req: &InstallRequest, bundle_dir: Option<&Path>) -> Plan {
         disk_peak_step,
         // At the end: the old game folder, if any, is gone.
         footprint: (sys::dir_size(&lay.root) + space::added(&uses)).saturating_sub(previous_bytes),
-        previous_game: lay.previous_game().map(|_| gamever::PREVIOUS.display.to_string()),
+        previous_game: lay.previous_game().map(|(v, _)| v.display.to_string()),
         previous_bytes,
         ram: sys::total_ram(),
         cpus: sys::cpus(),
@@ -1566,10 +1577,10 @@ pub fn uninstall(root: &Path, remove_saves: bool) -> Result<UninstallReport, Str
     let g = lay.game();
     let mut targets = vec![lay.src(), lay.root.join("src.new"), lay.tools(), lay.venv(), lay.nuget(), lay.xlate(), previous_dir(&lay), previous_new(&lay)];
     let mut kept = Vec::new();
-    // The game folder of this version and, when the install was never updated, the one of the previous version: what
-    // the wizard made in them goes, the player's data stays unless the separate box is ticked.
+    // The game folder of this version and, when the install was not updated, those of the previous versions: what the
+    // wizard made in them goes, the player's data stays unless the separate box is ticked.
     let mut games = vec![g.clone()];
-    games.extend(lay.previous_game());
+    games.extend(gamever::previous_games(&lay.root).into_iter().map(|(_, p)| p));
     for game in &games {
         let (build, userdata) = (game.join("build"), game.join("userdata"));
         targets.extend([game.join("exefs"), game.join("romfs"), game.join("lift")]);
@@ -1678,16 +1689,6 @@ mod tests {
     }
 
     #[test]
-    fn uninstalling_an_install_not_yet_updated_removes_the_old_game_too_but_not_its_data() {
-        let (root, lay, old) = old_install("uninst");
-        let r = uninstall(&root, false).unwrap();
-        assert!(!old.join("exefs").exists() && !old.join("romfs").exists() && !old.join("build").join("splat3.exe").exists() && !lay.state().exists());
-        assert!(old.join("userdata").join("profile").join("save").join("save.dat").is_file() && old.join("build").join("kalamar.ini").is_file());
-        assert!(r.kept.iter().any(|k| k.contains(gamever::PREVIOUS.game_dir)), "{:?}", r.kept);
-        sys::remove_all(&root).unwrap();
-    }
-
-    #[test]
     fn folder_kinds() {
         let root = std::env::temp_dir().join(format!("s3l-kind-{}", crate::util::random_hex(4)));
         assert_eq!(folder_kind(&root), ("new", false));
@@ -1696,7 +1697,7 @@ mod tests {
         touch(&root.join("photo.jpg"));
         assert_eq!(folder_kind(&root), ("other", true));
         std::fs::create_dir_all(root.join("work").join(GAME_DIR)).unwrap();
-        // a developer's workspace (work\\splatoon3-11.2.0 without an install's src\\recomp) is not an install
+        // a developer's workspace (work\\<game folder> without an install's src\\recomp) is not an install
         assert_eq!(folder_kind(&root).0, "other");
         touch(&root.join("src").join("recomp").join("gen.py"));
         assert_eq!(folder_kind(&root).0, "kit");
@@ -1999,21 +2000,30 @@ mod tests {
         sys::remove_all(&root).unwrap();
     }
 
-    // ---- an install made for the previous game version ----------------------------------------------------------
+    // ---- an install made for a previous game version (11.3.0, or 11.2.0 when never updated) -----------------------
 
-    /// A finished install of the previous game version: its game folder holds the executable, the extracted ExeFS and
-    /// merged RomFS, a save, and the state file an older launcher wrote (no target recorded).
-    fn old_install(tag: &str) -> (PathBuf, Layout, PathBuf) {
+    /// `bytes` written to `p`, its folders made first.
+    fn put(p: &Path, bytes: &[u8]) {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, bytes).unwrap();
+    }
+
+    /// A finished install of the previous game version `v`: its game folder holds the executable, the extracted ExeFS
+    /// and merged RomFS, the player's save, profile and settings file, the caches the game derives, and the state file
+    /// the launcher of that version wrote (no target recorded before 11.3.0's launcher, that version's target after).
+    fn old_install(tag: &str, v: &'static gamever::PreviousVersion) -> (PathBuf, Layout, PathBuf) {
         let (root, lay, _) = built_install(tag);
-        let old = root.join("work").join(gamever::PREVIOUS.game_dir);
+        let old = root.join("work").join(v.game_dir);
         std::fs::rename(lay.game(), &old).unwrap();
-        std::fs::create_dir_all(old.join("userdata")).unwrap();
-        std::fs::write(old.join("userdata").join("big.bin"), vec![1u8; 4096]).unwrap();
-        touch(&old.join("userdata").join("profile").join("save").join("save.dat"));
-        touch(&old.join("userdata-p2").join("profile").join("save").join("save.dat"));
-        touch(&old.join("build").join("kalamar.ini"));
+        put(&old.join("userdata").join("big.bin"), &[1u8; 4096]);
+        put(&old.join("userdata").join("profile").join("save").join("save.dat"), b"SAVE");
+        put(&old.join("userdata").join("profile").join("profile.json"), b"{}");
+        put(&old.join("userdata-p2").join("profile").join("save").join("save.dat"), b"SAVE-P2");
+        put(&old.join("userdata").join("shader-cache").join("0001.bin"), b"derived");
+        put(&old.join("userdata").join("pipeline-cache.bin"), b"derived");
+        put(&old.join("build").join("kalamar.ini"), b"[display]\nfullscreen = 1\n");
         let mut st = StateFile::load(&lay.state()).unwrap();
-        st.target.clear();
+        st.target = if v.display == "11.2.0" { String::new() } else { format!("splatoon3-v{}", v.display.replace('.', "")) };
         st.save(&lay.state()).unwrap();
         (root, lay, old)
     }
@@ -2022,91 +2032,159 @@ mod tests {
         Run::new(Installer::default(), InstallRequest { install_dir: root.display().to_string(), ..Default::default() }, None, Arc::new(|_| {}), on_root)
     }
 
+    /// The new game's executable, RomFS and translator, as the steps before the layout leave them.
+    fn new_game_built(lay: &Layout) {
+        for p in [lay.game_exe(), lay.xlate_exe(), lay.romfs().join("romfs.bin"), lay.romfs().join("index.json")] {
+            touch(&p);
+        }
+    }
+
     #[test]
-    fn an_install_of_the_previous_game_version_is_recognised_and_offered_the_update() {
-        let (root, lay, old) = old_install("oldver");
-        assert!(!lay.game().exists() && lay.previous_game() == Some(old.clone()));
-        // found at start: playable (offline), the update needs the player's files for the new version
-        let found = find_existing(std::slice::from_ref(&root));
-        assert_eq!(found.len(), 1);
-        let e = &found[0];
-        assert_eq!((e.old_version.as_deref(), e.exe, e.needs_files, e.saves), (Some(gamever::PREVIOUS.display), true, true, true));
-        assert_eq!(e.game_root, old.display().to_string());
-        // also when it is given as the game folder
-        assert_eq!(find_existing(std::slice::from_ref(&old)).len(), 1);
-        // the Play page: a game update is needed, not a recompilation
-        let b = make_bundle(&root.join("b"), &BASE, "c0");
-        let c = update_check(&root, &b).unwrap();
-        assert_eq!((c.available, c.game_from.as_deref(), c.game_to.as_str(), c.update.is_none()), (true, Some(gamever::PREVIOUS.display), gamever::CURRENT.display, true));
-        assert!(c.old_bytes >= 4096 && c.disk_need > 0 && c.eta > 0.0, "{c:?}");
-        // an unfinished upgrade is still "a game update is needed" until the new game is there
-        let mut st = StateFile::load(&lay.state()).unwrap();
-        st.finished = false;
-        st.save(&lay.state()).unwrap();
-        assert_eq!(update_check(&root, &b).unwrap().game_from.as_deref(), Some(gamever::PREVIOUS.display));
-        // the plan: the game's steps are all to do, the tools are kept, the old folder is named
-        let p = plan(&InstallRequest { install_dir: root.display().to_string(), ..Default::default() }, Some(&b));
-        assert_eq!((p.previous_game.as_deref(), p.needs_files, p.existing), (Some(gamever::PREVIOUS.display), true, true));
-        assert!(p.previous_bytes >= 4096);
-        let done = |id: StepId| p.steps.iter().find(|s| s.id == id).unwrap().done;
-        assert!(!done(StepId::Exefs) && !done(StepId::Romfs) && !done(StepId::Compile) && !done(StepId::Keys), "{:?}", p.steps);
-        assert!(done(StepId::Python) && done(StepId::Xlate), "the tools and the translator are reused: {:?}", p.steps);
-        // once the new game is built the notice is gone
-        touch(&lay.game_exe());
-        touch(&lay.exefs().join("main"));
-        touch(&lay.romfs().join("romfs.bin"));
-        touch(&lay.romfs().join("index.json"));
-        st.finished = true;
-        st.target = TARGET.into();
-        st.save(&lay.state()).unwrap();
-        assert!(update_check(&root, &b).unwrap().game_from.is_none());
-        sys::remove_all(&root).unwrap();
+    fn the_previous_versions_are_11_3_0_and_11_2_0() {
+        assert_eq!(gamever::PREVIOUS.iter().map(|v| v.display).collect::<Vec<_>>(), ["11.3.0", "11.2.0"]);
+        assert_eq!(gamever::CURRENT.display, "12.0.1");
+    }
+
+    #[test]
+    fn an_install_of_a_previous_game_version_is_recognised_and_offered_the_update() {
+        for v in &gamever::PREVIOUS {
+            let (root, lay, old) = old_install("oldver", v);
+            assert!(!lay.game().exists() && lay.previous_game().map(|(w, p)| (w.display, p)) == Some((v.display, old.clone())));
+            // found at start: playable (offline), the update needs the player's files for the new version
+            let found = find_existing(std::slice::from_ref(&root));
+            assert_eq!(found.len(), 1);
+            let e = &found[0];
+            assert_eq!((e.old_version.as_deref(), e.exe, e.needs_files, e.saves), (Some(v.display), true, true, true));
+            assert_eq!(e.game_root, old.display().to_string());
+            // also when it is given as the game folder
+            assert_eq!(find_existing(std::slice::from_ref(&old)).len(), 1);
+            // online play is not offered with it: its folder is of another version, which blocks like a game too old
+            assert!(gamever::is_outdated_root(&old) && !gamever::is_outdated_root(&lay.game()));
+            let blocked = crate::proto::freshness::assess(None, true, Some("c0"), Some("c0"), gamever::folder_version(&old).as_deref());
+            assert_eq!((blocked.level, blocked.outdated, blocked.old_version.as_deref(), blocked.needed_version), ("too_old", true, Some(v.display), gamever::CURRENT.display));
+            // the Play page: a game update is needed, not a recompilation
+            let b = make_bundle(&root.join("b"), &BASE, "c0");
+            let c = update_check(&root, &b).unwrap();
+            assert_eq!((c.available, c.game_from.as_deref(), c.game_to.as_str(), c.update.is_none()), (true, Some(v.display), gamever::CURRENT.display, true));
+            assert!(c.old_bytes >= 4096 && c.disk_need > 0 && c.eta > 0.0, "{c:?}");
+            // an unfinished upgrade is still "a game update is needed" until the new game is there
+            let mut st = StateFile::load(&lay.state()).unwrap();
+            st.finished = false;
+            st.save(&lay.state()).unwrap();
+            assert_eq!(update_check(&root, &b).unwrap().game_from.as_deref(), Some(v.display));
+            // the plan: the game's steps are all to do, the tools are kept, the old folder is named
+            let p = plan(&InstallRequest { install_dir: root.display().to_string(), ..Default::default() }, Some(&b));
+            assert_eq!((p.previous_game.as_deref(), p.needs_files, p.existing), (Some(v.display), true, true));
+            assert!(p.previous_bytes >= 4096);
+            let done = |id: StepId| p.steps.iter().find(|s| s.id == id).unwrap().done;
+            assert!(!done(StepId::Exefs) && !done(StepId::Romfs) && !done(StepId::Compile) && !done(StepId::Keys), "{:?}", p.steps);
+            assert!(done(StepId::Python) && done(StepId::Xlate), "the tools and the translator are reused: {:?}", p.steps);
+            // once the new game is built the notice is gone
+            touch(&lay.game_exe());
+            touch(&lay.exefs().join("main"));
+            touch(&lay.romfs().join("romfs.bin"));
+            touch(&lay.romfs().join("index.json"));
+            st.finished = true;
+            st.target = TARGET.into();
+            st.save(&lay.state()).unwrap();
+            assert!(update_check(&root, &b).unwrap().game_from.is_none());
+            sys::remove_all(&root).unwrap();
+        }
     }
 
     #[test]
     fn the_new_game_takes_the_old_ones_data_and_the_old_folder_goes_only_after_the_checks() {
-        let (root, lay, old) = old_install("upgrade");
-        let called: Arc<Mutex<Vec<PathBuf>>> = Arc::default();
-        let c2 = called.clone();
-        let mut run = run_for(&root, Arc::new(move |p| c2.lock().unwrap().push(p.to_path_buf())));
-        // the state of the older launcher is forgotten for the game's steps (the save keys would otherwise be kept)
-        assert_eq!(run.state.target, TARGET);
-        assert!(!run.state.steps.contains_key("compile") && run.state.keys_inputs.is_empty() && run.state.lift_inputs.is_empty());
-        // the layout step: data copied, the launcher not switched yet, the old game intact
-        for p in [lay.game_exe(), lay.xlate_exe(), lay.romfs().join("romfs.bin"), lay.romfs().join("index.json")] {
-            touch(&p);
+        for v in &gamever::PREVIOUS {
+            let (root, lay, old) = old_install("upgrade", v);
+            // The launcher's switch of its game folder (`commands::start_install`) brings the settings file along.
+            let called: Arc<Mutex<Vec<PathBuf>>> = Arc::default();
+            let (c2, from) = (called.clone(), old.clone());
+            let mut run = run_for(
+                &root,
+                Arc::new(move |p| {
+                    crate::install::carry_settings(&from, p);
+                    c2.lock().unwrap().push(p.to_path_buf());
+                }),
+            );
+            // the state of the older launcher is forgotten for the game's steps (the save keys would otherwise be kept)
+            assert_eq!(run.state.target, TARGET);
+            assert!(!run.state.steps.contains_key("compile") && run.state.keys_inputs.is_empty() && run.state.lift_inputs.is_empty());
+            // the layout step: data copied, the launcher not switched yet, the old game intact
+            new_game_built(&lay);
+            run.step_layout().unwrap();
+            assert_eq!(std::fs::read(lay.userdata().join("profile").join("save").join("save.dat")).unwrap(), b"SAVE", "{}", v.display);
+            assert!(lay.userdata().join("profile").join("profile.json").is_file());
+            assert_eq!(std::fs::read(lay.game().join("userdata-p2").join("profile").join("save").join("save.dat")).unwrap(), b"SAVE-P2");
+            assert!(!lay.userdata().join("shader-cache").exists() && !lay.userdata().join("pipeline-cache.bin").exists(), "the caches the old game derived are rebuilt");
+            assert!(called.lock().unwrap().is_empty(), "the launcher keeps the old game until the checks passed");
+            assert!(old.join("userdata").join("profile").join("save").join("save.dat").is_file() && old.join("build").join("splat3.exe").is_file());
+            // the cleanup step before the self-checks passed (or after a failed one): nothing is switched or deleted
+            run.finish_upgrade();
+            assert!(old.is_dir() && called.lock().unwrap().is_empty());
+            // after them: switched (the settings file comes along), then the old folder is deleted
+            run.state.steps.insert(StepId::Selftest.name().into(), StepRecord { status: "done".into(), ..Default::default() });
+            run.finish_upgrade();
+            assert_eq!(*called.lock().unwrap(), [lay.game()]);
+            assert!(!old.exists());
+            assert_eq!(std::fs::read(lay.build().join("kalamar.ini")).unwrap(), b"[display]\nfullscreen = 1\n");
+            assert!(lay.userdata().join("profile").join("save").join("save.dat").is_file() && lay.game_exe().is_file());
+            assert!(lay.previous_game().is_none() && !gamever::is_outdated_root(&lay.game()));
+            assert!(run.inst.lock().snap.warnings.is_empty());
+            // never removed while the new game is not there
+            let (root2, lay2, old2) = old_install("nonew", v);
+            let mut run2 = run_for(&root2, Arc::new(|_| {}));
+            run2.state.steps.insert(StepId::Selftest.name().into(), StepRecord { status: "done".into(), ..Default::default() });
+            run2.finish_upgrade();
+            assert!(old2.is_dir() && !lay2.game().exists());
+            sys::remove_all(&root).unwrap();
+            sys::remove_all(&root2).unwrap();
         }
+    }
+
+    #[test]
+    fn an_install_with_11_2_0_left_beside_11_3_0_takes_11_3_0_and_deletes_both() {
+        // An update to 11.3.0 that could not delete all of the 11.2.0 folder (`old_game_left`): the next update takes
+        // the player's data from 11.3.0, the game played since, and deletes both old folders.
+        let [v113, v112] = [&gamever::PREVIOUS[0], &gamever::PREVIOUS[1]];
+        let (root, lay, old) = old_install("leftover", v113);
+        let left = root.join("work").join(v112.game_dir);
+        let left_save = left.join("userdata").join("profile").join("save").join("save.dat");
+        put(&left_save, b"OLDER SAVE");
+        put(&left.join("build").join("splat3.exe"), b"exe");
+        let f = std::fs::File::options().write(true).open(&left_save).unwrap();
+        f.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(86_400)).unwrap();
+        drop(f);
+        assert_eq!(find_existing(std::slice::from_ref(&root))[0].old_version.as_deref(), Some(v113.display));
+        let b = make_bundle(&root.join("b"), &BASE, "c0");
+        assert_eq!(update_check(&root, &b).unwrap().game_from.as_deref(), Some(v113.display));
+        let mut run = run_for(&root, Arc::new(|_| {}));
+        new_game_built(&lay);
         run.step_layout().unwrap();
-        assert!(lay.userdata().join("profile").join("save").join("save.dat").is_file());
-        assert!(lay.game().join("userdata-p2").join("profile").join("save").join("save.dat").is_file());
-        assert!(called.lock().unwrap().is_empty(), "the launcher keeps the old game until the checks passed");
-        assert!(old.join("userdata").join("profile").join("save").join("save.dat").is_file() && old.join("build").join("splat3.exe").is_file());
-        // the cleanup step before the self-checks passed (or after a failed one): nothing is switched or deleted
-        run.finish_upgrade();
-        assert!(old.is_dir() && called.lock().unwrap().is_empty());
-        // after them: switched, then the old folder is deleted
+        assert_eq!(std::fs::read(lay.userdata().join("profile").join("save").join("save.dat")).unwrap(), b"SAVE");
         run.state.steps.insert(StepId::Selftest.name().into(), StepRecord { status: "done".into(), ..Default::default() });
         run.finish_upgrade();
-        assert_eq!(*called.lock().unwrap(), [lay.game()]);
-        assert!(!old.exists());
-        assert!(lay.userdata().join("profile").join("save").join("save.dat").is_file() && lay.game_exe().is_file());
-        // never removed while the new game is not there
-        let (root2, lay2, old2) = old_install("nonew");
-        let mut run2 = run_for(&root2, Arc::new(|_| {}));
-        run2.state.steps.insert(StepId::Selftest.name().into(), StepRecord { status: "done".into(), ..Default::default() });
-        run2.finish_upgrade();
-        assert!(old2.is_dir() && !lay2.game().exists());
+        assert!(!old.exists() && !left.exists());
+        assert!(run.inst.lock().snap.warnings.is_empty());
         sys::remove_all(&root).unwrap();
-        sys::remove_all(&root2).unwrap();
+    }
+
+    #[test]
+    fn uninstalling_an_install_not_yet_updated_removes_the_old_game_too_but_not_its_data() {
+        for v in &gamever::PREVIOUS {
+            let (root, lay, old) = old_install("uninst", v);
+            let r = uninstall(&root, false).unwrap();
+            assert!(!old.join("exefs").exists() && !old.join("romfs").exists() && !old.join("build").join("splat3.exe").exists() && !lay.state().exists());
+            assert!(old.join("userdata").join("profile").join("save").join("save.dat").is_file() && old.join("build").join("kalamar.ini").is_file());
+            assert!(r.kept.iter().any(|k| k.contains(v.game_dir)), "{:?}", r.kept);
+            sys::remove_all(&root).unwrap();
+        }
     }
 
     #[test]
     fn a_failed_copy_of_the_data_stops_the_install_before_anything_is_switched() {
-        let (root, lay, old) = old_install("copyfail");
+        let (root, lay, old) = old_install("copyfail", &gamever::PREVIOUS[0]);
         let mut run = run_for(&root, Arc::new(|_| panic!("switched")));
-        for p in [lay.game_exe(), lay.xlate_exe(), lay.romfs().join("romfs.bin"), lay.romfs().join("index.json")] {
-            touch(&p);
-        }
+        new_game_built(&lay);
         // a FILE where the new game needs the folder `userdata`
         touch(&lay.game().join("userdata"));
         assert!(run.step_layout().is_err());

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Splatoon 3 save.dat tool (11.2.0 and 11.3.0): decrypt, dump, edit and re-encrypt the game's save, and apply a launcher profile.
+"""Splatoon 3 save.dat tool (11.2.0, 11.3.0 and 12.0.1): decrypt, dump, edit and re-encrypt the game's save, and apply a launcher profile.
 
 The format was measured with the runtime's save trace (TOTK_SAVE_TRACE, runtime/savetrace.c): the game encrypts the
 save with the nn::crypto AES-256 functions it imports, and the trace logged their keys, counters and buffers.
@@ -572,8 +572,8 @@ def romfs_reader(root):
 
 
 def rsdb(get, name):
-    """One RSDB table by name. The build's name tag in the file name (`b20` in 11.2.0, `b30` in 11.3.0) is not assumed:
-    it is whatever the RomFS holds, and a RomFS that holds two of the same table is refused."""
+    """One RSDB table by name. The build's name tag in the file name (`b20` in 11.2.0, `b30` in 11.3.0, `c00` in
+    12.0.1) is not assumed: it is whatever the RomFS holds, and a RomFS that holds two of the same table is refused."""
     prefix, suffix = 'RSDB/%s.Product.' % name, '.rstbl.byml.zs'
     hits = sorted(p for p in get.paths if p.startswith(prefix) and p.endswith(suffix) and '.' not in p[len(prefix):-len(suffix)])
     if not hits:

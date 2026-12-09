@@ -39,7 +39,7 @@ hash-checked header as described there.
 ## Prepare your own inputs
 
 The manual path starts with ExeFS and RomFS already extracted from your own base game merged with your own matching
-update. The upstream target is `splatoon3-v1130` (11.3.0). An unmerged base, another
+update. The upstream target is `splatoon3-v1201` (12.0.1). An unmerged base, another
 update version, or only the base game's ExeFS is not that target. The generator checks the module hashes before
 lifting. Keep all inputs and outputs private and out of commits.
 
@@ -67,10 +67,10 @@ exefs_dir=/absolute/path/to/your/merged-exefs
 romfs_dir=/absolute/path/to/your/merged-romfs
 work_dir="$PWD/build/splatoon3-linux"
 
-.venv/bin/python recomp/gen.py --target splatoon3-v1130 \
+.venv/bin/python recomp/gen.py --target splatoon3-v1201 \
     --exefs "$exefs_dir" --out "$work_dir/lift"
 .venv/bin/python tools/build_xlate.py --out "$work_dir/build"
-.venv/bin/python tools/build_game.py --version splatoon3-v1130 \
+.venv/bin/python tools/build_game.py --version splatoon3-v1201 \
     --gen "$work_dir/lift" --out "$work_dir/build" \
     --exefs "$exefs_dir" --romfs "$romfs_dir" --profile "$work_dir/userdata/profile"
 

@@ -62,16 +62,6 @@ TOTK_VERSIONS = {
 # nvnBootstrapLoader call is the bl at main+0x452917c. nnMain calls SetFocusHandlingMode only after it (return address
 # main+0x15c6ec4), so that call is no checkpoint of --boot here.
 SPLATOON3 = {
-    'splatoon3-v1200': Target(
-        name='splatoon3-v1200', game='Splatoon 3', title_id='0100C2500FC20000', display_version='12.0.0',
-        modules=('main', 'sdk'),
-        exefs_sha256={
-            'main': '93af90008b3ca90fab40c7426708a665f94446278bd49875722e8187bf45ec4f',
-            'sdk': 'bbf188f6b37c59ce8885532415a2520d41c5297759f3d50054bb97337783b040',
-            'rtld': '347243c2f161e7ff774d00cd44a0c9eaf439003e5ddcea061c398191ee83256e',
-        },
-        patches='recomp/patches-splatoon3-v1200.txt', family='splatoon3', sdk_20_5=True, movie=False,
-        boot_nvn=0x4536880, init_arrays={'main': 6778, 'sdk': 83}, exe='splat3'),
     'splatoon3-v1120': Target(
         name='splatoon3-v1120', game='Splatoon 3', title_id='0100C2500FC20000', display_version='11.2.0',
         modules=('main', 'sdk'),
@@ -96,6 +86,22 @@ SPLATOON3 = {
         },
         patches='recomp/patches-splatoon3-v1130.txt', family='splatoon3', sdk_20_5=True, movie=False,
         boot_nvn=0x4529af0, init_arrays={'main': 6776, 'sdk': 83}, exe='splat3'),
+    # Splatoon 3 12.0.1 (content meta version 2883584): main was rebuilt again (build id 90550d91..., 6778 init_array
+    # entries by its DT_INIT_ARRAYSZ, 0xd070 more bytes of code), and sdk and rtld are other files: the game links SDK
+    # 22.2.11. sdk_20_5 stays set: what it selects, the software keyboard's KeyboardConfig size (runtime/swkbd.c), is
+    # checked against the sdk's own setters by --probe-services. The first nvnBootstrapLoader call is 11.3.0's carried
+    # by tools/port_offsets.py (the bl at main+0x4536b5c); the other main offsets are the build's row of
+    # runtime/splat3_addr.c.
+    'splatoon3-v1201': Target(
+        name='splatoon3-v1201', game='Splatoon 3', title_id='0100C2500FC20000', display_version='12.0.1',
+        modules=('main', 'sdk'),
+        exefs_sha256={
+            'main': 'f2edc4d27fa4c9e3cec058451b52b191a33554c87b0d045447421c8cb79da2dc',
+            'sdk': 'bbf188f6b37c59ce8885532415a2520d41c5297759f3d50054bb97337783b040',
+            'rtld': '347243c2f161e7ff774d00cd44a0c9eaf439003e5ddcea061c398191ee83256e',
+        },
+        patches='recomp/patches-splatoon3-v1201.txt', family='splatoon3', sdk_20_5=True, movie=False,
+        boot_nvn=0x4536b60, init_arrays={'main': 6778, 'sdk': 83}, exe='splat3'),
 }
 
 

@@ -72,10 +72,15 @@ pub trait GameHost: Send + Sync {
     }
     /// An opaque id of the game build (`PUT /v1/me/game`).
     fn build_id(&self) -> String;
-    /// The installed game was built for another game version than this launcher's (`installer::gamever`): it is
-    /// not declared to a server and takes part in no match; the player is asked for the game update instead.
+    /// The version of the installed game when it is another one than this launcher's (`installer::gamever`): it takes
+    /// part in no match, it is declared to a server as running nothing (`engine::outdated_body`), and the player is
+    /// asked for the game update instead. `None`: the current version (or nothing to tell).
+    fn other_game_version(&self) -> Option<String> {
+        None
+    }
+    /// The installed game was built for another game version than this launcher's ([`Self::other_game_version`]).
     fn game_outdated(&self) -> bool {
-        false
+        self.other_game_version().is_some()
     }
     /// The engine's capability list (`engine.rs`); may run the engine's listing once (blocking: call off the runtime).
     fn engine(&self) -> Option<EngineInfo> {

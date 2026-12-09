@@ -125,6 +125,8 @@ static void trace_hit(int k, uint64_t addr, uint64_t lr) {
 // entered again, "ReenterScene"). The scene states hang off main+0x60f24e0: object +0xd8 -> the next scene's states,
 // +0x6678 the local lobby's ({+0x30 IsLan, +0x34 Mode, +0x38 MyUserId}, the names its serializer main+0x34f8ee4
 // writes). The boot choice holds that object's mutex (+0x100) around its request, so the byte is written under it.
+// The states' places in that object are the build's (splat3_addr.c plaza_state, lobby_state: 12.0.1 has more states
+// before them).
 #define SCENE_STATES (s3->scene_states)
 static int start_lan;     // lobby-lan
 static int start_plaza;   // plaza: in free play, without the title screen
@@ -143,7 +145,7 @@ static uint64_t scene_state(uint64_t off) {
 }
 
 static int set_lobby_local_lan(void) {
-    uint64_t ll = scene_state(0x6678);
+    uint64_t ll = s3 && s3->lobby_state ? scene_state(s3->lobby_state) : 0;
     if (!ll) return 0;
     *(volatile uint8_t *)(uintptr_t)(ll + 0x30) = 1;
     return 1;
@@ -210,13 +212,11 @@ void scene_fn_hit(uint64_t addr, uint64_t lr, uint64_t x0) {
     start_on = 0;
     fnprof_off(FNPROF_SCENE);
     if (start_plaza) {
-        // The plaza's state holds at +0x30 how the plaza is entered; the boot choice has just set it
-        // (from Boot: the title screen, then the news). 6 is the value the game stores when it sends the player back to
-        // the plaza after a network error (main+0x3b06890): the plaza then starts in free play. Measured: 0 and 1 show
-        // the title, 6 does not.
-        uint64_t pz = s3->plaza_state_slot ? scene_state(s3->plaza_state_slot) : 0;
-        // On 12.0.0 the boot code keeps the object it just updated in x21 until the scene request.
-        if (!strcmp(s3->target, "splatoon3-v1200") && pz != c->x[21]) pz = 0;
+        // The plaza's state (+0x6658 in 11.2.0) holds at +0x30 how the plaza is entered; the boot choice has just stored
+        // 1 there (from Boot: the title screen, then the news). 6 is the value the game stores when it sends the player
+        // back to the plaza after a network error (main+0x3b06890): the plaza then starts in free play. Measured: 0 and
+        // 1 show the title, 6 does not.
+        uint64_t pz = scene_state(s3->plaza_state);
         if (!pz) {
             rt_log("start scene: the plaza's state was not found; the title screen stays");
         } else {
@@ -309,8 +309,10 @@ void scene_start_init(void) {
         return;
     }
     s3 = splat3_addr();
-    if (!s3) {
+    if (!s3 || !s3->request_scene || !s3->boot_plaza_call || !s3->boot_playermake_call || !s3->scene_states ||
+        (start_plaza && !s3->plaza_state) || (start_lan && !s3->lobby_state)) {
         rt_log("start scene: no main offsets for target %s; start_scene=%s ignored", rt_target.name, v);
+        s3 = NULL;
         return;
     }
     if (!code_matches()) {

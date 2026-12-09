@@ -1071,7 +1071,7 @@ save profile: deleted 2 older backups (the newest 10 are kept)";
         assert_eq!(classify_refusal("legwear_variation out of range (7); the save is left as it is").field, "legwear_variation");
         assert_eq!(classify_refusal("the save has no UserName (0); the save is left as it is").code, "save_layout");
         // The engine's wording names the game version it was written for: any version is the same refusal.
-        for v in ["11.2.0", "11.3.0", "11.4.0"] {
+        for v in ["11.2.0", "11.3.0", "12.0.1"] {
             assert_eq!(classify_refusal(&format!("save.dat does not hold the {v} layout; the save is left as it is")).code, "save_layout");
         }
         let r = classify_refusal("something new; the save is left as it is");

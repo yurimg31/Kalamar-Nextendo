@@ -102,7 +102,7 @@ const RELAY_CAPACITY = {
 };
 
 const now = () => Math.floor(Date.now() / 1000);
-const ROOT = `D:\\Games\\Kalamar\\work\\splatoon3-${S.ver ? "11.2.0" : "11.3.0"}`;
+const ROOT = `D:\\Games\\Kalamar\\work\\splatoon3-${S.ver ? "11.3.0" : "12.0.1"}`;
 const DIR = "D:\\Games\\Kalamar";
 const fail = (kind: string, message = "", details: string[] = []) => ({ kind, message, details, fields: [] });
 
@@ -161,7 +161,7 @@ const SRV: Record<string, any> = {
   north: { id: "srv-3", name: "Northern Tides", api: "https://north.example.net", relay_host: "relay.north.example.net", relay_port: 47313, last_ip: null, background: false },
 };
 const SERVER_LIST: any[] = S.server === "service" ? [SRV.main] : S.server === "relay" ? [SRV.relay] : S.server === "multi" ? [SRV.main, SRV.north, SRV.relay] : [];
-let selectedId: string | null = SERVER_LIST[0]?.id ?? null;
+let selectedId: string | null = q.get("provider") === "nextendo" ? "nextendo" : SERVER_LIST[0]?.id ?? null;
 let nextendoAccount: string | null = null;
 function serversView(): any {
   const list = SERVER_LIST.map((s) => ({ ...s, selected: s.id === selectedId }));
@@ -263,8 +263,8 @@ function wizardInfo(): any {
     request: { install_dir: DIR, base_nsp: "D:\\Files\\base-game.nsp", update_nsp: "D:\\Files\\update.nsp", prod_keys: "D:\\Files\\prod.keys", jobs: 0, allow_prereqs: false, force_rebuild: false, free_build_files: false, low_priority: false },
     pending: S.install === "pending", snapshot: snap, bundle: { commit: "4cb0304a1e9f6b2d", files: 1834, bytes: 42_000_000, sha256: "" },
     bundle_error: null, default_jobs: 8, cpus: 16, ram: 32 * 2 ** 30, state_finished: ready ? true : null, needs_reboot: false, last_error: null,
-    existing: S.wiz === "existing" || ready ? [{ dir: DIR, kind: "wizard", game_root: ROOT, exe: ready || S.wiz === "existing", exefs: true, romfs: true, lift: true, objects: true, xlate: true, venv: true, source: "0c924ab", launcher_data: null, needs_files: S.ver, previous: !S.ver, saves: true, old_version: S.ver ? "11.2.0" : null }] : [],
-    interrupted_step: S.install === "pending" ? "compile" : null, recovered: [], game_version: "11.3.0",
+    existing: S.wiz === "existing" || ready ? [{ dir: DIR, kind: "wizard", game_root: ROOT, exe: ready || S.wiz === "existing", exefs: true, romfs: true, lift: true, objects: true, xlate: true, venv: true, source: "0c924ab", launcher_data: null, needs_files: S.ver, previous: !S.ver, saves: true, old_version: S.ver ? "11.3.0" : null }] : [],
+    interrupted_step: S.install === "pending" ? "compile" : null, recovered: [], game_version: "12.0.1",
     fresh: { disk_need: 14_000_000_000, footprint: 13_000_000_000, eta: 780, download_bytes: 231_619_695 },
   };
 }
@@ -296,7 +296,7 @@ function plan(): any {
     disk_free: 214e9, disk_needed: S.update ? 3.4e9 : 14.0e9, disk_peak_step: "keys", footprint: 13.0e9, ram: 32 * 2 ** 30, cpus: 16, jobs: 16, source_commit: "4cb0304a1e9f6b2d",
     eta: S.update ? offered.eta : 780, eta_max: S.update ? offered.eta_max : 780, existing: S.update, existing_finished: S.update, foreign: false, needs_files: !S.update, incremental: S.update,
     adopted_from_kit: false, build_files: 0, update: S.update ? updatePreview : null, installed_source: S.update ? "0c924ab" : null,
-    previous_game: S.ver ? "11.2.0" : null, previous_bytes: S.ver ? 14.2e9 : 0,
+    previous_game: S.ver ? "11.3.0" : null, previous_bytes: S.ver ? 14.2e9 : 0,
   };
 }
 function startInstall(): any {
@@ -544,7 +544,7 @@ function request(method: string, path: string, body?: any): any {
 }
 
 // ---- private match by code (relay-only server) ------------------------------------------------------------------
-const PM_CODE = "KLM1-7HQ2M-4XRTP-9KD3W-QZ8NB";
+const PM_CODE = "KLM3-7HQ2M-4XRTP-9KD3W-QZ8NB";
 const pmPlan = (round = 0): any => ({ code: PM_CODE, spec: { relay_ip: "203.0.113.20", relay_port: 47313, room: "ROOM7H", round, host: "Mira", players: 2, mode: "turf" }, match_id: "pm-7h2q", relay: "203.0.113.20", rules: "teams=1,1", verified: true, own_code: false, relay_resolved: null, relay_known: q.get("relay") !== "unknown" });
 const pmRun = () => ({ match_id: "pm-7h2q", role: "host", code: PM_CODE, started_at: MATCH_START, status_path: "", result_path: "", log_path: `${ROOT}\\userdata\\logs\\match.log`, host: "Mira", players: 2, mode: "turf" });
 function pmPoll(): any {
@@ -667,7 +667,7 @@ export async function handle(cmd: string, args: any): Promise<any> {
     case "backups_info": return preflight().backups;
     case "launch_mode":
       if (S.launchfail === "incomplete") throw fail("profile_incomplete", "", ["hair", "legwear"]);
-      if (S.launchfail === "error") throw fail("io", "D:\\Games\\Kalamar\\work\\splatoon3-11.2.0\\build\\splat3.exe: Access is denied. (os error 5)");
+      if (S.launchfail === "error") throw fail("io", `${ROOT}\\build\\splat3.exe: Access is denied. (os error 5)`);
       game = { ...idle, state: "running", pid: 20112, mode: args.request.mode, started_at: now(), log_path: `${ROOT}\\userdata\\logs\\run-now.log` };
       setTimeout(() => emit("game-status", game), 10);
       return game;
@@ -722,6 +722,8 @@ export async function handle(cmd: string, args: any): Promise<any> {
     case "loadouts_delete": presets = presets.filter((p) => p.name.toLowerCase() !== String(args.name).toLowerCase()); return presets;
     case "gamedata_icon_cache": return { files: 1832, bytes: 61_000_000, warming: false, dir: "C:\\Users\\user\\AppData\\Roaming\\dev.kalamar.launcher\\icons" };
     case "servers_view": return serversView();
+    case "nextendo_plaza_available": return q.get("layout") === "nextendo";
+    case "nextendo_plaza": throw "game";
     case "nextendo_status": return nextendoAccount;
     case "nextendo_login": nextendoAccount = "Mira"; return nextendoAccount;
     case "nextendo_verify": if (!nextendoAccount) throw "expired"; return nextendoAccount;
@@ -737,8 +739,8 @@ export async function handle(cmd: string, args: any): Promise<any> {
     case "lan_generate_room": return "QX7-PLAZA-42";
     case "installer_info": endSoon(); return wizardInfo();
     case "installer_status": return snap;
-    case "installer_update_check": if (S.ver) return { install_dir: DIR, available: true, installed_source: "0c924ab", bundled_commit: "4cb0304a1e9f", redo: ["lift", "compile", "keys"], update: null, eta: 780, eta_max: 780, at_close: false, game_from: "11.2.0", game_to: "11.3.0", disk_need: 14e9, old_bytes: 14.2e9 };
-      return { game_from: null, game_to: "11.3.0", disk_need: 0, old_bytes: 0, install_dir: DIR, available: S.update, installed_source: "0c924ab", bundled_commit: "4cb0304a1e9f", redo: updatePreview.lift ? ["lift", "compile"] : ["compile"], update: S.update ? updatePreview : null, eta: offered.eta, eta_max: offered.eta_max, at_close: atClose };
+    case "installer_update_check": if (S.ver) return { install_dir: DIR, available: true, installed_source: "0c924ab", bundled_commit: "4cb0304a1e9f", redo: ["lift", "compile", "keys"], update: null, eta: 780, eta_max: 780, at_close: false, game_from: "11.3.0", game_to: "12.0.1", disk_need: 14e9, old_bytes: 14.2e9 };
+      return { game_from: null, game_to: "12.0.1", disk_need: 0, old_bytes: 0, install_dir: DIR, available: S.update, installed_source: "0c924ab", bundled_commit: "4cb0304a1e9f", redo: updatePreview.lift ? ["lift", "compile"] : ["compile"], update: S.update ? updatePreview : null, eta: offered.eta, eta_max: offered.eta_max, at_close: atClose };
     case "installer_at_close": atClose = !!args.request; return atClose;
     case "notify_attention": return false;
     case "installer_check_file": return { status: "ok", code: args.kind === "keys" ? "keys_ok" : args.kind === "base" ? "base_ok" : "update_ok", params: [["count", "142"]], size: 6e9, program_size: 1e8 };
@@ -757,8 +759,8 @@ export async function handle(cmd: string, args: any): Promise<any> {
     case "proto_runner": return runner();
     case "proto_engine": return { listed: true, note: null, caps: { contract_versions: [1, 2], rounds: true }, names: { stages: S.stages === "none" ? {} : { Vss_Docks00: "Les Docks" }, modes: {} } };
     case "proto_game_check": return S.ver
-      ? { level: "too_old", outdated: true, installed_commit: "4cb0304", bundled_commit: "4cb0304", note: null, old_version: "11.2.0", needed_version: "11.3.0" }
-      : { level: "ok", outdated: false, installed_commit: "4cb0304", bundled_commit: "4cb0304", note: null, old_version: null, needed_version: "11.3.0" };
+      ? { level: "too_old", outdated: true, installed_commit: "4cb0304", bundled_commit: "4cb0304", note: null, old_version: "11.3.0", needed_version: "12.0.1" }
+      : { level: "ok", outdated: false, installed_commit: "4cb0304", bundled_commit: "4cb0304", note: null, old_version: null, needed_version: "12.0.1" };
     case "proto_discover": return { kind: "service", preview: { name: "Open Ink", description: meta.description, api: "https://openink.example.org/api", api_host: "openink.example.org", typed_host: null, relay: "relay.openink.example.org:47313", operator_name: "Open Ink Association", operator_contact: null, region: "EU", languages: ["fr", "en"], rules_url: null, privacy_url: null, rules_summary: {}, features: FEATURES, features_mismatch: false, compat: { ok: true, reason: null, version: "1.1.3" }, insecure_loopback: false, providers: [] } };
     case "proto_set_background": case "proto_disconnect": case "proto_forget": case "proto_pick_loadout": case "proto_open_link": return null;
     case "proto_confirm_launch": S.match = args.start ? "run" : "ended"; return null;

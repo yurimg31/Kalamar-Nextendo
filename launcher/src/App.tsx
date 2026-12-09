@@ -21,7 +21,7 @@ const Profile = lazy(() => import("./pages/Profile"));
 const Settings = lazy(() => import("./pages/Settings"));
 const PrivateMatch = lazy(() => import("./match/PrivateMatch"));
 const NextendoService = lazy(() => import("./pages/settings/Nextendo").then(m => ({ default: m.NextendoService })));
-import { NEXTENDO_PROVIDER } from "./api";
+import { NEXTENDO_PROVIDER, nextendoApi } from "./api";
 const Wizard = lazy(() => import("./install/Wizard"));
 const CloseDuringInstall = lazy(() => import("./install/CloseDuringInstall").then((m) => ({ default: m.CloseDuringInstall })));
 // Community protocol client (src/community/): loaded when its page is first opened, never at start-up.
@@ -191,7 +191,9 @@ export default function App() {
           void installApi.status().then((s) => { setInstall(s); setInstalling(s.active ? s.overall : null); }).catch(() => {});
         }
         const noGame = !b.status.ready && (b.status.root === null || !b.status.root_exists || b.status.missing.includes("exe"));
-        if (b.install_active || noGame) {
+        const plazaReady = noGame && b.servers.features.provider_id === NEXTENDO_PROVIDER
+          && await nextendoApi.plazaAvailable().catch(() => false);
+        if (b.install_active || (noGame && !plazaReady)) {
           setFirstRun(noGame);
           setPage("setup");
         } else if (b.cli.play && b.game.state !== "running" && !b.game.restarted) {

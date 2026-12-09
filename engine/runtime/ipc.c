@@ -11,7 +11,6 @@
 #include "audren.h"
 #include "host.h"
 #include "ipc.h"
-#include "nextendo_account.h"
 #include "nfp.h"
 #include "platform/platform.h"
 
@@ -34,55 +33,11 @@ static void csrng_handler(IpcSession *s, const IpcRequest *rq, IpcResponse *rs) 
     rs->result = 0;
 }
 
-// ntc availability tasks consume the launcher's recent time sample. Completion
-// is immediate, but clients can obtain and wait on the event before or after StartTask.
-typedef struct { uint32_t event; volatile int32_t succeeded; } ClockTask;
-#define R_CLOCK_UNAVAILABLE RT_RESULT(116, 102)
-
-static void clock_task_close(void *state) {
-    ClockTask *task = state;
-    kern_handle_close(task->event);
-    free(task);
-}
-static void clock_task_handler(IpcSession *s, const IpcRequest *rq, IpcResponse *rs) {
-    ClockTask *task = s->state;
-    switch (rq->cmd) {
-    case 0:   // StartTask
-        plat_xchg32(&task->succeeded, nextendo_clock_sync());
-        kern_event_signal(task->event);
-        return;
-    case 1:   // GetFinishNotificationEvent
-        rs->copy[rs->ncopy++] = kern_event_readable(task->event);
-        return;
-    case 2:   // GetResult
-    case 5: { // GetServerTime
-        int64_t utc = plat_cas32(&task->succeeded, 0, 0) ? nextendo_network_time() : 0;
-        if (!utc) { rs->result = R_CLOCK_UNAVAILABLE; return; }
-        if (rq->cmd == 5) IPC_OUT(rs, utc);
-        else rt_log("ntc: game received network time");
-        return;
-    }
-    case 3: return;  // Cancel: StartTask has already completed before it replies.
-    case 4: { uint8_t processing = 0; IPC_OUT(rs, processing); return; }
-    default: rs->result = IPC_R_UNKNOWN_COMMAND;
-    }
-}
-static void clock_manager_handler(IpcSession *s, const IpcRequest *rq, IpcResponse *rs) {
-    (void)s;
-    if (rq->cmd != 0) { rs->result = IPC_R_UNKNOWN_COMMAND; return; }
-    ClockTask *task = calloc(1, sizeof *task);
-    if (!task) { rs->result = R_CLOCK_UNAVAILABLE; return; }
-    task->event = kern_event_new();
-    rs->move[rs->nmove++] = ipc_session_new("IEnsureNetworkClockAvailabilityService", clock_task_handler,
-                                             task, clock_task_close);
-}
-
 // Services sm: hands out. Anything else is a named fatal.
 static const struct { const char *name; IpcHandler handler; } services[] = {
     {"audren:u", audren_manager_handler},
     {"nfp:user", nfp_user_manager_handler},
     {"csrng", csrng_handler},
-    {"ntc", clock_manager_handler},
 };
 
 static volatile int32_t g_live;
@@ -676,31 +631,12 @@ static void probe_renderer(Cpu *c, uint32_t audren) {
     mem_kernel_free(wb, work);
 }
 
-static void probe_clock_without_sample(Cpu *c, uint32_t sm) {
-    long live = ipc_sessions_live();
-    Reply r;
-    uint32_t manager = get_service(c, sm, "ntc", 0);
-    CHECK(!cmd(c, manager, 0, NULL, 0, &r) && r.nmove == 1, "ntc open availability task");
-    uint32_t task = r.move[0];
-    CHECK(!cmd(c, task, 1, NULL, 0, &r) && r.ncopy == 1, "ntc completion event");
-    uint32_t event = r.copy[0];
-    CHECK(sv(c, 0x18, 0, (uintptr_t)&event, 1, 0) != 0, "ntc event before start");
-    CHECK(!cmd(c, task, 0, NULL, 0, &r), "ntc start");
-    CHECK(!sv(c, 0x18, 0, (uintptr_t)&event, 1, 0), "ntc completion even without sample");
-    CHECK(cmd(c, task, 2, NULL, 0, &r) == R_CLOCK_UNAVAILABLE, "ntc result without sample");
-    CHECK(cmd(c, task, 5, NULL, 0, &r) == R_CLOCK_UNAVAILABLE, "ntc server time without sample");
-    CHECK(!cmd(c, task, 4, NULL, 0, &r) && !r.data[0], "ntc task finished");
-    CHECK(!close_handle(c, event) && !close_handle(c, task) && !close_handle(c, manager), "ntc close");
-    CHECK(ipc_sessions_live() == live, "ntc session cleanup");
-}
-
 static void probe_main(Cpu *c) {
     Reply r;
     uint32_t sm = connect_sm(c);
     Msg reg = {.type = T_REQUEST, .cmd = 0, .pid = 1, .data = (const uint64_t[]){0}, .size = 8};
     uint32_t k = call(c, sm, &reg, &r);
     CHECK(!k && !r.result, "sm: RegisterClient: kernel %#x result %#x", k, r.result);
-    probe_clock_without_sample(c, sm);
     uint32_t audren = get_service(c, sm, "audren:u", 0);
     uint32_t dup = get_service(c, sm, "audren:u", 1);
     printf("sm: connected, RegisterClient ok, GetServiceHandle(audren:u) -> %#x (CMIF), %#x (TIPC)\n", audren, dup);

@@ -379,7 +379,9 @@ be released (`lan_net.c`), or the join would fall back to the plaza.
 
 Measured on 11.3.0 with function censuses around each press, function-entry traces and the log lines the flow writes
 (`lobby sequence state a -> b`, `lobby menu state a -> b`); the offsets are `splat3_addr.c`'s `lobby_*`,
-`create_dialog` and `join_dialog` (11.3.0 only: on 11.2.0 the flow keeps its fixed waits).
+`create_dialog` and `join_dialog` (11.3.0 and 12.0.1: on 11.2.0 the flow keeps its fixed waits). The offsets and
+states below are 11.3.0's. 12.0.1 numbers the sequence's states from 11 up one higher (creating 18, joining 21,
+`lobby_creating` and `lobby_joining` of its row); its menu's states are 11.3.0's.
 
 - The local lobby is a sequence (its frame update `main+0x38aa030`, x0 the sequence) whose state (`+0x30`) goes 7 then
   3 once the network is up, 4 and 6 for the "network ready" notice, 3 idle, 16 while the session list searches, 17
@@ -574,6 +576,12 @@ Record layout (readers `main+0x3d80050`, player `main+0x3d7e724`, its UserSettin
 - player: name (string chars at [+0xe0]), team +0x150, kills +0xac8, assists +0xacc, deaths +0xad0, paint points
   +0xad4, specials +0xad8, disconnected +0xadc, player index +0xe50.
 
+These are 11.2.0's and 11.3.0's offsets. In 12.0.1 the player's UserSetting grew by 0x48 bytes at +0x960, after the
+name, team, weapon and gear: a player's entry is 0xea8 bytes, its Result starts at +0xaa0 (kills +0xb10 to
+disconnected +0xb24) and its player index is at +0xe98, `MyPersonalIndex` is at +0x7b40; the local lobby's state is at
++0x6948 of the scene states (the plaza's at +0x6928), its `IsLastVersusAbandoned` at +0xaf68, and the save's rule
+pointer at +0x223930. The values that differ between builds are each build's row of `runtime/splat3_addr.c`.
+
 A host's file (round 1 of a session), shortened:
 
 ```json
@@ -717,7 +725,12 @@ All runs were made on one Windows PC, with copies of the game talking over loopb
 - the disappearances of [When a member disappears](#when-a-member-disappears), each provoked once, and a player's
   own departure ([Leave match](#leave-match));
 - the room screen's steps on a slow host ([Slow machines](#slow-machines)): two players in relay mode, the host held
-  to one CPU (35 to 44 frames a second), the lobby up to the teams in the room (`KLM_MATCH_BENCH=teams`), 11.3.0 only.
+  to one CPU (35 to 44 frames a second), the lobby up to the teams in the room (`KLM_MATCH_BENCH=teams`), 11.3.0 only;
+- on 12.0.1, with its own row of offsets: two players in relay mode from process start to both results and the games'
+  exit, and three rounds in one room with `KLM_MATCH_CMD`, two on the same stage and the third in another mode; the
+  lobby's sequence, menu and room screen went through the states the flow waits for, and both result files agree on
+  the outcome, the teams and every player's entry (in the mode other than turf the guest counted 6 battle frames more
+  than the host, as guests did on 11.2.0).
 
 Not verified: more than two players in a match (the row order with more than three guests, the confirm with more than
 four rows, the pre-match start with 8), copies on different PCs or across the internet, the SDL window back end

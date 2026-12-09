@@ -139,9 +139,11 @@ mod tests {
     #[test]
     fn a_game_of_another_version_is_blocked_like_a_game_too_old() {
         let ok = info(Some(listing(2)), None);
-        // Whatever the engine's listing says, the previous version's game does not take part in online play.
-        let c = assess(Some(&ok), true, Some("aaa"), Some("aaa"), Some("11.2.0"));
-        assert_eq!((c.level, c.outdated, c.old_version.as_deref(), c.needed_version), ("too_old", true, Some("11.2.0"), crate::installer::gamever::CURRENT.display));
+        // Whatever the engine's listing says, a previous version's game does not take part in online play.
+        for old in ["11.3.0", "11.2.0"] {
+            let c = assess(Some(&ok), true, Some("aaa"), Some("aaa"), Some(old));
+            assert_eq!((c.level, c.outdated, c.old_version.as_deref(), c.needed_version), ("too_old", true, Some(old), crate::installer::gamever::CURRENT.display));
+        }
         let c = assess(None, true, None, None, Some("11.2.0"));
         assert_eq!(c.level, "too_old");
         // No executable: nothing to say about its version.

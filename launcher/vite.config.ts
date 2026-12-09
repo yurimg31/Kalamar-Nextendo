@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => {
   // look at every screen without the Tauri back end. The production build never takes this branch, so the mock is not
   // in it.
   const mock = mode === "mock" || process.env.VITE_KALAMAR_MOCK === "1";
-  const dir = (p: string) => new URL(p, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  const dir = (p: string) => decodeURIComponent(new URL(p, import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, "$1");
   return {
     plugins: [react()],
     ...(mock

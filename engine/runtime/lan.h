@@ -130,9 +130,6 @@ int lan_host_init(char *err, size_t cap);   // loads ws2_32.dll and iphlpapi.dll
 // gateway first. desc: the adapter's name for the log. 1 found.
 int lan_host_detect(uint32_t *ip, uint32_t *mask, uint32_t *gateway, char *desc, size_t cap);
 int lan_host_find(uint32_t ip, uint32_t *mask, uint32_t *gateway);   // ip is an address of an up adapter: 1, mask set
-#ifdef _WIN32
-int lan_host_route_config(const uint8_t destination[4], uint32_t values[5]); // IP, mask, gateway, DNS x2 in network byte order
-#endif
 LanHost *lan_host_udp(uint32_t ip, uint16_t port, int *err);         // bound, non-blocking, broadcast allowed
 uint16_t lan_host_port(LanHost *h);
 long lan_host_sendto(LanHost *h, const void *p, size_t n, uint32_t ip, uint16_t port, int *err);
@@ -202,14 +199,3 @@ struct Cpu;
 typedef void (*LanGuestFn)(struct Cpu *);
 LanGuestFn lan_guest_fn(const char *name);   // LAN play's implementation of an imported name, NULL when it has none
 int lan_guest_errno(void);                   // the calling thread's errno as the guest reads it
-typedef struct { uint64_t base, len; } GuestIov;
-typedef struct {
-    uint64_t name;
-    uint32_t namelen, pad0;
-    uint64_t iov;
-    int32_t iovlen, pad1;
-    uint64_t control;
-    uint32_t controllen;
-    int32_t flags;
-} GuestMsg;
-_Static_assert(sizeof(GuestMsg) == 48 && sizeof(GuestIov) == 16, "FreeBSD aarch64 msghdr");

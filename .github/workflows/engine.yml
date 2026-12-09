@@ -66,6 +66,9 @@ jobs:
       - run: python tests/spin_waits_test.py
       - run: python tests/flags_check.py
       - run: python tests/vk_enumeration_test.py
+      - run: python tests/vk_debug_messenger_test.py
+      - run: python tests/build_tool_paths_test.py
+      - run: python tests/splat3_targets_check.py
       - name: Exclusive monitor on several threads (the ABA case is a known gap, reported only)
         run: python tests/excl_mt.py
       - run: python tests/diff/atomic.py

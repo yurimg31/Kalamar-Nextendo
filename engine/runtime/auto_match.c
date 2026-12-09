@@ -53,14 +53,19 @@ void gfx_window_request_close(void);   // gfx_window_win.c / gfx_window_sdl.c: a
 
 volatile int automatch_on;
 
-// The main offsets cited in this file's comments are 11.2.0's; the running build's are a row of splat3_addr.c.
+// The main offsets cited in this file's comments are 11.2.0's, and so are the structure offsets the comments give
+// (11.3.0 has the same); the running build's are a row of splat3_addr.c, which also holds the structure offsets that
+// moved in a later build (12.0.1).
 static const Splat3Addr *s3;        // set by automatch_init before any hook is on
 #define SCENE_STATES (s3->scene_states)   // main: the scene states' holder (scene_start.c)
-#define LOBBY_LOCAL_STATE 0x6678ull // the local lobby's state in a states object
+#define LOBBY_LOCAL_STATE (s3->lobby_state)   // the local lobby's state in a states object (11.2.0: +0x6678)
 #define REC_OFF 0x40                // LastVersusRecord in the local lobby's state
-#define REC_SIZE 0x7904             // up to MyPersonalIndex
+#define REC_MY_INDEX (s3->rec_my_index)   // the record's MyPersonalIndex (11.2.0: +0x7900)
+#define REC_SIZE (REC_MY_INDEX + 4)       // up to MyPersonalIndex
 #define TEAM_SIZE 0x1b8
-#define PERSON_SIZE 0xe60
+#define PERSON_SIZE (s3->person_size)     // a player's entry (11.2.0: 0xe60 bytes)
+#define PERSON_RESULT (s3->person_result) // a player's entry: its Result (11.2.0: +0xa58)
+#define PERSON_INDEX (s3->person_index)   // a player's entry: PlayerIndex (11.2.0: +0xe50)
 #define PORT_DISCOVERY 35000
 #define PORT_SESSION 49152
 #define PEER_SILENT_MS 20000        // a room member whose session traffic stopped that long has left
@@ -536,7 +541,7 @@ static volatile int32_t n_browse_req, n_browse_done;
 // is hidden). The members' copies (the net states' serialize and deserialize, below) are read back to check.
 #define SAVE_HOLDER (s3->save_holder)   // main: the save data object's pointer
 #define SAVE_PRIVATE 0xb8ull         // save data object: -> the private battle's settings
-#define SAVE_RULE 0x219070ull        // save data object: -> {+4 rule}
+#define SAVE_RULE (s3->save_rule)    // save data object: -> {+4 rule} (11.2.0: +0x219070)
 #define ROOM_COMMIT (s3->room_commit)   // the room screen's commit (x0 the screen)
 #define ROOM_SCREEN (s3->room_screen)   // the room screen's update, every frame it is up, host and guests (it calls the commit)
 #define UI_RECON 0xcefull            // room screen: Recon on (u8)
@@ -647,7 +652,8 @@ static void room_screen_seen(void) {
 //   battle, 1 once A picked it, 2 the session list, 8 the room screen, 9 closing. A welcome message can still be up
 //   once the sequence is idle: L does nothing then, and A moves the message on;
 // - the session list's creation dialog (Y) and a listed session's dialog (A) each run an update while they are up
-//   (s3->create_dialog, s3->join_dialog) and take A only after their opening; the sequence then goes to 17 or 20.
+//   (s3->create_dialog, s3->join_dialog) and take A only after their opening; the sequence then goes to 17 or 20
+//   (s3->lobby_creating, s3->lobby_joining: 12.0.1 numbers the sequence's states from 11 up one higher).
 // The menu and the room screen follow the requests only when they come from the menu: the sequence's request to
 // create a session called directly made the session (a guest joined it) but left the host in the lobby's free roam,
 // its menu offering the empty session list, so the flow presses as a player does, each press gated on these signals.
@@ -668,10 +674,11 @@ static int32_t seq_state(void) {
 }
 
 // After the press that opens a dialog of the session list (Y: creation; A on a session: join): once the dialog runs,
-// A until the lobby's sequence takes the request (state `want`: 17 creating, 20 joining), never again after; without
-// the dialog's update within 1.5 s, A once, as a player would. 1 when the sequence took it.
+// A until the lobby's sequence takes the request (state `want`: s3->lobby_creating, s3->lobby_joining), never again
+// after; without the dialog's update within 1.5 s, A once, as a player would. 1 when the sequence took it.
 static int confirm_dialog(int32_t f0, int32_t want, int32_t c0, uint64_t end) {
-    if (!(s3 && s3->create_dialog && s3->join_dialog && s3->lobby_update)) return sleep_ms(1500), press("A"), 0;
+    if (!(s3 && s3->create_dialog && s3->join_dialog && s3->lobby_update && want > 0))
+        return sleep_ms(1500), press("A"), 0;
     if (!wait_above(&n_dialog_frames, f0, plat_now_ms() + 1500)) return press("A"), 0;
     int taken = 0;   // the sequence's state, or the network's restart (the state may be left already)
     for (int k = 0; k < 16 && !taken && before(end); k++) {
@@ -936,7 +943,7 @@ static int host_create(uint64_t end) {
         int32_t c0 = LOAD(n_close), b0 = LOAD(n_bind), q0 = LOAD(n_browse_req), d0 = LOAD(n_browse_done);
         int32_t f0 = LOAD(n_dialog_frames);
         press("Y");   // "Create a session"
-        confirm_dialog(f0, 17, c0, end);   // A: confirm
+        confirm_dialog(f0, s3 ? s3->lobby_creating : 0, c0, end);   // A: confirm
         if (restarted(c0, b0, 8000)) {
             mark("session created");
             jobs_log("created");
@@ -1697,7 +1704,7 @@ static int join_session(uint64_t end) {
         int32_t c0 = LOAD(n_close), b0 = LOAD(n_bind), q0 = LOAD(n_browse_req), d0 = LOAD(n_browse_done);
         int32_t f0 = LOAD(n_dialog_frames);
         press("A");   // the first session of the list
-        confirm_dialog(f0, 20, c0, end);   // A: join
+        confirm_dialog(f0, s3 ? s3->lobby_joining : 0, c0, end);   // A: join
         if (restarted(c0, b0, 8000)) {
             mark("session joined");
             jobs_log("joined");
@@ -1790,7 +1797,7 @@ static uint64_t find_record(void) {
 // MyPersonalIndex (+0x7900) is the player's own entry, -1 on a spectator's game (measured, match SP2: two players and a
 // spectator, MyPersonalIndex 0 on the host's game, 1 on the other player's, -1 on the spectator's)
 static int seat_of_index(uint32_t me, uint32_t np) { return me < np ? SEAT_PLAYER : SEAT_SPECTATOR; }
-static int record_seat(uint64_t s) { return seat_of_index(rd32(s + REC_OFF + 0x7900), rd32(s + REC_OFF + 0x5f8)); }
+static int record_seat(uint64_t s) { return seat_of_index(rd32(s + REC_OFF + REC_MY_INDEX), rd32(s + REC_OFF + 0x5f8)); }
 
 // The raw record for analysis: u32 magic "S3AM", state bytes, team bytes, player bytes; u64 guest addresses of the state,
 // the team buffer and the player buffer; then those bytes
@@ -1803,7 +1810,7 @@ static void dump_state(uint64_t s, const char *path) {
     if (tc > 4) tc = 4;
     if (pc > 8) pc = 8;
     uint32_t hdr[4] = {0x4d413353u, REC_OFF + 0x600, tb && readable(tb, tc * TEAM_SIZE) ? tc * TEAM_SIZE : 0,
-                       pb && readable(pb, pc * PERSON_SIZE) ? pc * PERSON_SIZE : 0};
+                       pb && readable(pb, pc * PERSON_SIZE) ? (uint32_t)(pc * PERSON_SIZE) : 0};
     uint64_t addrs[3] = {s, tb, pb};
     fwrite(hdr, sizeof hdr, 1, f);
     fwrite(addrs, sizeof addrs, 1, f);
@@ -1825,8 +1832,10 @@ static void json_str(char *out, size_t cap, uint64_t a) {
 
 static const char *team_name(uint32_t t) { return t == 0 ? "alpha" : t == 1 ? "bravo" : t == 2 ? "charlie" : "none"; }
 
-// The record as JSON. Layout (readers main+0x3d80050 for the record, 0x3d7e724 for a player, 0x3567a00 for its
-// UserSetting, 0x3d89df8 for its Result; team words measured against the players' points and the result screen):
+// The record as JSON. Layout (11.2.0 and 11.3.0; readers main+0x3d80050 for the record, 0x3d7e724 for a player,
+// 0x3567a00 for its UserSetting, 0x3d89df8 for its Result; team words measured against the players' points and the
+// result screen; in 12.0.1 the player's UserSetting grew by 0x48 at +0x960, so MyPersonalIndex, the player's size,
+// its Result and its PlayerIndex come from splat3_addr.c):
 //   record: Rule +0x30 (0 turf war), DeemedResult +0x90, StageId +0x94, DateTimeUtc +0x98, WinTeam +0xa0 (0 Alpha,
 //     1 Bravo), BattleFrame +0xa4 (60 per second), teams {buffer +0xa8, capacity +0xb0, start +0xb4, count +0xb8},
 //     players {+0x5e8, +0x5f0, +0x5f4, +0x5f8}, MyPersonalIndex +0x7900;
@@ -1869,7 +1878,7 @@ static void write_result(uint64_t s, const char *outcome, const char *reason) {
     if (s) {
         uint64_t r = s + REC_OFF;
         uint32_t frames = rd32(r + 0xa4), win = rd32(r + 0xa0), rule = rd32(r + 0x30);
-        uint32_t nt = rd32(r + 0xb8), np = rd32(r + 0x5f8), me = rd32(r + 0x7900);
+        uint32_t nt = rd32(r + 0xb8), np = rd32(r + 0x5f8), me = rd32(r + REC_MY_INDEX);
         uint32_t stage = rd32(r + 0x94);
         fprintf(f, "  \"rule\": %u,\n  \"rule_name\": \"%s\",\n  \"mode\": \"%s\",\n  \"stage_id\": %u,\n  \"stage_scene\": \"%s\",\n",
                 rule, JE(rule_name((int)rule)), JE(mode_key((int)rule)), stage, JE(vss));
@@ -1913,9 +1922,10 @@ static void write_result(uint64_t s, const char *outcome, const char *reason) {
             fprintf(f, "%s\n    {\"name\": \"%s\", \"self\": %s, \"team\": \"%s\", \"paint\": %u, \"kills\": %u, "
                        "\"assists\": %u, \"deaths\": %u, \"specials\": %u, \"disconnected\": %s, \"weapon\": %d, "
                        "\"gear\": [%d, %d, %d], \"abilities\": [",
-                    i ? "," : "", name, i == me && !spectator ? "true" : "false", JE(team_name(rd32(p + 0x150))), rd32(p + 0xad4),
-                    rd32(p + 0xac8), rd32(p + 0xacc), rd32(p + 0xad0), rd32(p + 0xad8),
-                    rd32(p + 0xadc) & 0xff ? "true" : "false", (int32_t)rd32(p + 0x240), (int32_t)rd32(p + 0x2c8),
+                    i ? "," : "", name, i == me && !spectator ? "true" : "false", JE(team_name(rd32(p + 0x150))),
+                    rd32(p + PERSON_RESULT + 0x7c), rd32(p + PERSON_RESULT + 0x70), rd32(p + PERSON_RESULT + 0x74),
+                    rd32(p + PERSON_RESULT + 0x78), rd32(p + PERSON_RESULT + 0x80),
+                    rd32(p + PERSON_RESULT + 0x84) & 0xff ? "true" : "false", (int32_t)rd32(p + 0x240), (int32_t)rd32(p + 0x2c8),
                     (int32_t)rd32(p + 0x4d0), (int32_t)rd32(p + 0x6d8));
             // Each gear's abilities, [main, sub, sub, sub] for head, clothes, shoes: the gear record's +0x14 and
             // +0xa0/+0x118/+0x190 hold the ability's position in main's ability enum (0: none), written here as the
@@ -2431,8 +2441,8 @@ static int room_round(void) {
 }
 
 // The game's own "the last match was abandoned" flag in the local lobby's state (its serializer main+0x34f8ee4 writes
-// it as IsLastVersusAbandoned, a byte at +0xac08)
-#define LOBBY_ABANDONED 0xac08ull
+// it as IsLastVersusAbandoned, a byte at +0xac08 in 11.2.0: splat3_addr.c)
+#define LOBBY_ABANDONED (s3->lobby_abandoned)
 static int last_abandoned(void) {
     uint64_t st = lobby_state();
     return st && readable(st + LOBBY_ABANDONED, 1) ? *(volatile const uint8_t *)(uintptr_t)(st + LOBBY_ABANDONED) : -1;
@@ -2559,13 +2569,14 @@ static int match_round(void) {
     {
         uint64_t r = s + REC_OFF, pb = rd64(r + 0x5e8);
         uint32_t np = rd32(r + 0x5f8), pcap = rd32(r + 0x5f0), pst = rd32(r + 0x5f4);
-        rt_log("automatch: the record: %u teams, %u players, MyPersonalIndex %d", rd32(r + 0xb8), np, (int32_t)rd32(r + 0x7900));
+        rt_log("automatch: the record: %u teams, %u players, MyPersonalIndex %d", rd32(r + 0xb8), np,
+               (int32_t)rd32(r + REC_MY_INDEX));
         for (uint32_t i = 0; i < np && pcap && i < 8; i++) {
             uint64_t p = pb + (uint64_t)((pst + i) % pcap) * PERSON_SIZE;
             char name[96];
             json_str(name, sizeof name, rd64(p + 0xe0));
             rt_log("automatch:   player %u: %s, team %d, player index %d", i, name, (int32_t)rd32(p + 0x150),
-                   (int32_t)rd32(p + 0xe50));
+                   (int32_t)rd32(p + PERSON_INDEX));
         }
     }
     shot("result");
@@ -2835,7 +2846,17 @@ void automatch_init(void) {
     v = cfg_get("SPLAT3_MATCH_LOADOUT");
     if (v && *v && !plat_file_exists(v)) { bad_settings("SPLAT3_MATCH_LOADOUT: %s is not a file", v); return; }
     s3 = splat3_addr();
-    if (!s3 || !s3->room_commit) { bad_settings("SPLAT3_MATCH: no room offsets for target %s", rt_target.name); return; }
+    if (!s3) { bad_settings("SPLAT3_MATCH: no main offsets for target %s", rt_target.name); return; }
+    // every offset the flow reads without a fallback (the lobby's signals have one: fixed waits)
+    if (!s3->scene_states || !s3->pia_browse_done || !s3->net_browse || !s3->save_holder || !s3->room_commit ||
+        !s3->room_screen || !s3->net_versus_out || !s3->net_versus_in || !s3->net_common_out || !s3->net_common_in ||
+        !s3->net_common_in_b || !s3->rule_names || !s3->lobby_state || !s3->lobby_abandoned || !s3->save_rule ||
+        !s3->rec_my_index || !s3->person_size || !s3->person_result || !s3->person_index) {
+        const Splat3Addr *row = s3;
+        s3 = NULL;   // the hooks and readers check it
+        bad_settings("SPLAT3_MATCH: the main offsets of target %s are incomplete", row->target);
+        return;
+    }
     main_base = ldr_module(0)->base;
     copy_setting(shots_dir, sizeof shots_dir, "SPLAT3_MATCH_SHOTS");
     copy_setting(host_name, sizeof host_name, "SPLAT3_MATCH_HOST");

@@ -14,7 +14,6 @@
 
 #include "amiibo.h"
 #include "cfg.h"
-#include "lan.h"
 #include "fs.h"
 #include "gfx.h"
 #include "host.h"
@@ -57,7 +56,6 @@ static Ov ovs[] = {
     {"oe.TryPopNotificationMessage", "_ZN2nn2oe25TryPopNotificationMessageEPj"},
     {"oe.PopNotificationMessage", "_ZN2nn2oe22PopNotificationMessageEv"},
     {"prepo.Save", "_ZN2nn5prepo10PlayReport4SaveEv"},
-    {"friends.GetProfileImage", "_ZNK2nn7friends6Friend15GetProfileImageEPmPvm"},
     {"prepo.SaveUid", "_ZN2nn5prepo10PlayReport4SaveERKNS_7account3UidE"},
     {"prepo.RequestImmediateTransmission", "_ZN2nn5prepo28RequestImmediateTransmissionEv"},
     {"prepo.AddInternetConnectionStatus", "_ZN2nn5prepo27AddInternetConnectionStatusEPNS0_10PlayReportEPKcS4_S4_"},
@@ -1018,60 +1016,6 @@ static const char *child_mode;
 
 static void child_main(Cpu *c) {
     gc = c;
-    if (!strcmp(child_mode, "friend-image")) {
-        void *friend_record = guest_alloc(0x200);
-        uint64_t *size = guest_alloc(sizeof *size);
-        uint8_t *buffer = guest_alloc(16);
-        *size = UINT64_MAX;
-        memset(buffer, 0xa5, 16);
-        if (CALL("friends.GetProfileImage", U(friend_record), U(size), U(buffer), 16) || *size)
-            rt_fatal("probe: missing friend image did not return an empty read");
-        for (unsigned i = 0; i < 16; ++i)
-            if (buffer[i] != 0xa5) rt_fatal("probe: empty friend image modified the output buffer");
-        puts("friend profile image: empty read passed");
-        return;
-    }
-#ifdef _WIN32
-    if (!strcmp(child_mode, "nextendo-route")) {
-        const uint8_t loopback[4] = {127, 0, 0, 1};
-        const uint8_t public_route[4] = {192, 0, 2, 1}; // local routing-table lookup, no packets
-        uint32_t values[5];
-        if (!lan_host_route_config(loopback, values) || memcmp(values, loopback, 4))
-            rt_fatal("probe: incorrect loopback source address or byte order");
-        if (!lan_host_route_config(public_route, values) || !values[0] || !memcmp(values, loopback, 4))
-            rt_fatal("probe: no outgoing IPv4 interface on this PC");
-        printf("nextendo: local IPv4 route verified, mask=%s gateway=%s dns=%s\n",
-               values[1] ? "present" : "zero", values[2] ? "present" : "none", values[3] ? "present" : "none");
-        return;
-    }
-#endif
-    if (!strcmp(child_mode, "create-session-report")) {
-        uint64_t obj = U(guest_alloc(128)), buf = U(guest_alloc(4096)), uid[2] = {1, 2};
-        uint64_t ctor = ldr_symbol("_ZN2nn5prepo10PlayReportC1EPKc");
-        uint64_t set = ldr_symbol("_ZN2nn5prepo10PlayReport9SetBufferEPvm");
-        uint64_t str = ldr_symbol("_ZN2nn5prepo10PlayReport3AddEPKcS3_");
-        uint64_t num = ldr_symbol("_ZN2nn5prepo10PlayReport3AddEPKcl");
-        if (!ctor || !set || !str || !num) rt_fatal("probe: missing guest PlayReport methods");
-        for (int i = 0; i < 3; i++) {
-            rt_call(c, ctor, 2, obj, U("erepo_network_matchmake_result"));
-            rt_call(c, set, 3, obj, buf, (uint64_t)4096);
-            rt_call(c, str, 3, obj, U("Mode"), U("private_match_config"));
-            rt_call(c, num, 3, obj, U("LocalPlayerNum"), (uint64_t)1);
-            rt_call(c, str, 3, obj, U("Result"), U(i == 0 ? "succeeded" : "failed"));
-            rt_call(c, num, 3, obj, U("ElapsedTime_msec"), (uint64_t)2337);
-            rt_call(c, str, 3, obj, U("ApiType"), U(i == 2 ? "JoinSession" : "CreateSession"));
-            if (i == 0) CALL("prepo.Save", obj);
-            else CALL("prepo.SaveUid", obj, U(uid));
-        }
-        rt_call(c, ctor, 2, obj, U("erepo_network_error"));
-        rt_call(c, set, 3, obj, buf, (uint64_t)4096);
-        rt_call(c, str, 3, obj, U("ErrorLevel"), U("NeedLeaveSession"));
-        rt_call(c, str, 3, obj, U("CommonError"), U("ApplicationError"));
-        rt_call(c, num, 3, obj, U("ApplicationErrorId"), (uint64_t)309044801);
-        rt_call(c, num, 3, obj, U("SectionTime_sec"), (uint64_t)30);
-        CALL("prepo.Save", obj);
-        return;
-    }
     if (!strcmp(child_mode, "uid")) {
         uint64_t h[3] = {0}, uid[2] = {0};
         CALL("account.Initialize", 0);
@@ -1098,7 +1042,6 @@ static void child_main(Cpu *c) {
 
 static int run_as_child(const char *mode) {
     child_mode = mode;
-    if (!strcmp(mode, "create-session-report")) ldr_load(rt_config()->exefs);
     bind_addresses();
     hostfn_seal();
     kern_run_on_guest_main(child_main);

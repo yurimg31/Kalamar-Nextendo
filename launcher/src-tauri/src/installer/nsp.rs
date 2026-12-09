@@ -11,7 +11,7 @@ use std::path::Path;
 /// Title id of the game and of its update.
 pub const TITLE_BASE: u64 = 0x0100_C250_0FC2_0000;
 pub const TITLE_UPDATE: u64 = 0x0100_C250_0FC2_0800;
-use super::gamever::{CURRENT, PREVIOUS};
+use super::gamever::{CURRENT, PreviousVersion, previous_update};
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct Entry {
@@ -224,12 +224,17 @@ fn has_update_ticket(entries: &[Entry]) -> bool {
     entries.iter().any(|e| e.name.ends_with(".tik") && e.name.to_ascii_lowercase().starts_with(&id))
 }
 
-/// `update_previous`: the file is the update Kalamar built before; `version` is what it is, `needed` what Kalamar needs now.
-fn previous_update() -> FileCheck {
+/// `update_previous`: the file is an update Kalamar built before; `version` is what it is, `needed` what Kalamar needs now.
+fn previous_update_check(v: &PreviousVersion) -> FileCheck {
     let mut c = check("bad", "update_previous");
-    c.params.push(("version".into(), PREVIOUS.display.into()));
+    c.params.push(("version".into(), v.display.into()));
     c.params.push(("needed".into(), CURRENT.display.into()));
     c
+}
+
+/// The update meta of a content-meta XML, when it describes an update of the game.
+fn update_meta(meta: Option<&Meta>) -> Option<u64> {
+    meta.filter(|m| m.kind == "Patch" && m.title_id == TITLE_UPDATE).map(|m| m.version)
 }
 
 fn version_text(v: u64) -> String {
@@ -246,7 +251,7 @@ pub fn check_base(path: &Path) -> FileCheck {
     let prog = program_nca(&info.entries);
     let mut c = match (&info.meta, prog) {
         (_, None) => check("bad", "no_program"),
-        (_, Some(p)) if p.name == CURRENT.update_program_nca || p.name == PREVIOUS.update_program_nca || has_update_ticket(&info.entries) => check("bad", "base_is_update"),
+        (_, Some(p)) if p.name == CURRENT.update_program_nca || previous_update(Some(&p.name), None).is_some() || has_update_ticket(&info.entries) => check("bad", "base_is_update"),
         (Some(m), _) if m.title_id == TITLE_UPDATE => check("bad", "base_is_update"),
         (Some(m), _) if m.kind == "Application" && m.title_id == TITLE_BASE => check("ok", "base_ok"),
         (Some(m), _) if m.title_id != TITLE_BASE => {
@@ -270,26 +275,26 @@ pub fn check_update(path: &Path) -> FileCheck {
         Err(_) => return check("bad", "unreadable"),
     };
     let prog = program_nca(&info.entries);
-    let mut c = match (&info.meta, prog) {
-        (_, None) => check("bad", "no_program"),
-        (_, Some(p)) if p.name == CURRENT.update_program_nca => check("ok", "update_ok"),
-        (Some(m), _) if m.kind == "Patch" && m.title_id == TITLE_UPDATE && m.version == CURRENT.update_version => check("ok", "update_ok"),
-        // The previous version's update: named for what it is (it was the one Kalamar used before), not "another version".
-        (_, Some(p)) if p.name == PREVIOUS.update_program_nca => previous_update(),
-        (Some(m), _) if m.kind == "Patch" && m.title_id == TITLE_UPDATE && m.version == PREVIOUS.update_version => previous_update(),
-        (Some(m), _) if m.kind == "Patch" && m.title_id == TITLE_UPDATE => {
+    // The update of a version Kalamar built before: named for what it is (one Kalamar used before), not "another version".
+    let previous = prog.and_then(|p| previous_update(Some(&p.name), update_meta(info.meta.as_ref())));
+    let mut c = match (&info.meta, prog, previous) {
+        (_, None, _) => check("bad", "no_program"),
+        (_, Some(p), _) if p.name == CURRENT.update_program_nca => check("ok", "update_ok"),
+        (Some(m), _, _) if update_meta(Some(m)) == Some(CURRENT.update_version) => check("ok", "update_ok"),
+        (_, _, Some(v)) => previous_update_check(v),
+        (Some(m), _, _) if m.kind == "Patch" && m.title_id == TITLE_UPDATE => {
             let mut c = check("bad", "update_wrong_version");
             c.params.push(("version".into(), version_text(m.version)));
             c.params.push(("needed".into(), CURRENT.display.into()));
             c
         }
-        (Some(m), _) if m.title_id == TITLE_BASE => check("bad", "update_is_base"),
-        (Some(m), _) => {
+        (Some(m), _, _) if m.title_id == TITLE_BASE => check("bad", "update_is_base"),
+        (Some(m), _, _) => {
             let mut c = check("bad", "other_title");
             c.params.push(("title".into(), format!("{:016X}", m.title_id)));
             c
         }
-        (None, Some(_)) => check("warn", "update_unverified"),
+        (None, Some(_), None) => check("warn", "update_unverified"),
     };
     c.size = Some(info.size);
     c.program_size = prog.map(|p| p.size);
@@ -443,21 +448,30 @@ mod tests {
     }
 
     #[test]
-    fn the_previous_update_is_named_for_what_it_is() {
-        // With its content-meta XML, with only its Program NCA's name, and given as the base game.
-        let with_xml = write("p1", &nsp(&[("x.cnmt.xml", patch_xml(PREVIOUS.update_version).as_bytes()), ("0123.nca", &[0u8; 32])]));
-        let by_nca = write("p2", &nsp(&[(PREVIOUS.update_program_nca, &[0u8; 32])]));
-        for p in [&with_xml, &by_nca] {
-            let c = check_update(p);
-            assert_eq!((c.status, c.code), ("bad", "update_previous"));
-            assert_eq!(c.params, [("version".to_string(), PREVIOUS.display.to_string()), ("needed".to_string(), CURRENT.display.to_string())]);
+    fn the_previous_updates_are_named_for_what_they_are() {
+        // 11.3.0 and 11.2.0: with the content-meta XML, with only the Program NCA's name, and given as the base game.
+        for v in &super::super::gamever::PREVIOUS {
+            let with_xml = write("p1", &nsp(&[("x.cnmt.xml", patch_xml(v.update_version).as_bytes()), ("0123.nca", &[0u8; 32])]));
+            let by_nca = write("p2", &nsp(&[(v.update_program_nca, &[0u8; 32])]));
+            for p in [&with_xml, &by_nca] {
+                let c = check_update(p);
+                assert_eq!((c.status, c.code), ("bad", "update_previous"), "{}", v.display);
+                assert_eq!(c.params, [("version".to_string(), v.display.to_string()), ("needed".to_string(), CURRENT.display.to_string())]);
+            }
+            assert_eq!(check_base(&with_xml).code, "base_is_update");
+            assert_eq!(check_base(&by_nca).code, "base_is_update");
+            for p in [with_xml, by_nca] {
+                std::fs::remove_file(p).unwrap();
+            }
         }
-        assert_eq!(check_base(&with_xml).code, "base_is_update");
-        assert_eq!(check_base(&by_nca).code, "base_is_update");
+        assert!(["11.3.0", "11.2.0"].iter().all(|d| super::super::gamever::PREVIOUS.iter().any(|v| v.display == *d)));
         // The current update is still accepted by either mark.
         let now = write("p3", &nsp(&[("x.cnmt.xml", patch_xml(CURRENT.update_version).as_bytes()), ("0123.nca", &[0u8; 32])]));
         assert_eq!(check_update(&now).code, "update_ok");
-        for p in [with_xml, by_nca, now] {
+        let by_nca = write("p4", &nsp(&[(CURRENT.update_program_nca, &[0u8; 32])]));
+        assert_eq!(check_update(&by_nca).code, "update_ok");
+        assert_eq!(check_base(&by_nca).code, "base_is_update");
+        for p in [now, by_nca] {
             std::fs::remove_file(p).unwrap();
         }
     }

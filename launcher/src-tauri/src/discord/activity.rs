@@ -47,11 +47,12 @@ pub struct Activity {
 }
 
 /// True for a text that must never be in a presence even if the page put it there: something with a scheme
-/// (`https://`), an IPv4 address, a match code of the launcher (`KLM1-`, `KLM2-`) or an e-mail address. The page never
-/// writes those (`presence.test.mjs`); this only catches a mistake.
+/// (`https://`), an IPv4 address, a match code of the launcher (`KLM<format digit>-`: `KLM3-`, `KLM4-`, and the older
+/// `KLM1-`, `KLM2-`) or an e-mail address. The page never writes those (`presence.test.mjs`); this only catches a mistake.
 pub fn looks_private(s: &str) -> bool {
     let lower = s.to_ascii_lowercase();
-    if lower.contains("://") || lower.contains("klm1-") || lower.contains("klm2-") || lower.contains('@') {
+    let code = lower.as_bytes().windows(5).any(|w| w.starts_with(b"klm") && w[3].is_ascii_digit() && w[4] == b'-');
+    if lower.contains("://") || code || lower.contains('@') {
         return true;
     }
     // a dotted quad of numbers
@@ -219,7 +220,7 @@ pub(crate) mod tests {
 
     #[test]
     fn addresses_codes_and_mails_never_reach_the_payload() {
-        for s in ["relay.example.org:47313 via https://play.example.org", "203.0.113.7", "at 10.0.0.12 tonight", "KLM2-ABCDE-FGHJK", "klm1-xyz", "camille@example.org"] {
+        for s in ["relay.example.org:47313 via https://play.example.org", "203.0.113.7", "at 10.0.0.12 tonight", "KLM2-ABCDE-FGHJK", "klm1-xyz", "KLM3-7HQ2M-4XRTP", "join klm4-abcde", "camille@example.org"] {
             assert!(looks_private(s), "{s}");
             let a = input(s, "Private room").check(NOW).unwrap();
             assert_eq!(a.details, None, "{s}");

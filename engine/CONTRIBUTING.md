@@ -56,6 +56,7 @@ Run every row that matches your diff and list the results in the description. Co
 | anything | `python tools/check_content.py`; `build\<ver>\splat3.exe --selftest` (or `totk.exe`) |
 | `recomp/`, `runtime/cpu.h`, `runtime/simd.h` | the differential tests against Unicorn: `tests\diff\lift.py`, `simd.py`, `atomic.py`, `func.py`, `tests\flags_check.py`, `tests\excl_mt.py`; the same with a `--cpu v2` build |
 | `recomp/jumptables.py` | `tests\jumptables_check.py`: 0 disagreements on the target you build (the upstream's 1.2.1 and 1.4.3 too when you have them) |
+| a Splatoon 3 target: `recomp/targets.py`, its `recomp/patches-splatoon3-*.txt`, `runtime/splat3_addr.c` | `python tests\splat3_targets_check.py`; `python tests\spin_waits_test.py`; on your own game files, `splat3.exe --boot` and the build's probes ([docs/building.md](docs/building.md), "Building Splatoon 3") |
 | `runtime/` | `--probe-kernel`, `--probe-vkexec`, `--probe-nvn-tex`, `--probe-shader`, plus the probe for the file you touched (list at the top of `runtime/main.c`) |
 | settings | `totk.exe --probe-cfg`; `python tests\settings_doc_check.py`; `python tests\env_names_check.py` (also for a page that names a variable) |
 | button prompts | `.venv-py314\Scripts\python tests\romfs_prompts_test.py` |

@@ -82,6 +82,9 @@ pub fn create_main_window(app: &tauri::App, data_dir: &Path) -> tauri::Result<()
         cfg.center = false;
     }
     let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?;
+    if option_env!("KALAMAR_NEXTENDO_TEST_ROOT").is_some() {
+        builder = builder.title("Kalamar Nextendo | Plaza 12.0.0");
+    }
     // Tests that point the profile folders elsewhere (`KALAMAR_APPDATA`) keep the WebView's profile there too.
     if let Some(dir) = &crate::datadir::current().webview {
         builder = builder.data_directory(dir.clone());

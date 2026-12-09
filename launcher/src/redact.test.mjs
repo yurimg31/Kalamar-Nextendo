@@ -9,6 +9,7 @@ test("a copied diagnostic carries neither the account name nor a room code", () 
     "KLM_MATCH_ID=K7Q2MXA9PL4DZB3W8R6TNY5HCF-2",
     "net: joining relay room K7Q2MX as Ana",
     "code: KLM1-ABCDE-FGHJK-LMNPQ-R",
+    "code: KLM3-STUVW-XYZ23-45678-9",
     "relay 203.0.113.7:47313 unreachable (timed out after 20 s)",
   ].join("\n");
   const out = redact(log);
@@ -16,7 +17,8 @@ test("a copied diagnostic carries neither the account name nor a room code", () 
   assert.ok(!out.includes("K7Q2MX"), out);
   assert.ok(!out.includes("ABCDE"), out);
   assert.ok(out.includes("relay 203.0.113.7:47313 unreachable"), "the rest stays readable");
-  assert.ok(out.includes("<user>") && out.includes("<room>") && out.includes("KLM1-<code>"));
+  assert.ok(out.includes("<user>") && out.includes("<room>") && out.includes("KLM1-<code>") && out.includes("KLM3-<code>"));
+  assert.ok(!out.includes("STUVW"), out);
 });
 
 test("error codes that name a room are kept", () => {

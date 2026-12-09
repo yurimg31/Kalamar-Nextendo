@@ -1,0 +1,619 @@
+# Code patches for Splatoon 3 12.0.1 (recomp/patches.py, gen.py --target splatoon3-v1201): three patch sets and the spin
+# waits. The sets are 11.3.0's (patches-splatoon3-v1130.txt) carried by tools/port_offsets.py: every site lies in a run
+# of 1665 to 8957 instructions equal to 11.3.0's but for their targets, and holds the same original word. main grew, so
+# the patch page moved (main+0x620b000, 11.3.0: main+0x61f9000): each bl to a host function keeps its page offset and
+# is encoded again for its new site.
+
+# 60 fps on every screen, the hub and menus included, at normal speed [theboy181, switch-ptchtxt-mods; verified on
+# 11.3.0: the hub runs at 60.0 fps with its animations at the console's speed]. The game sets a "30 fps" bit in a
+# settings word in two places; the replacement moves the word instead of OR-ing the bit in. The game's own 60 fps path
+# then runs with its matching time base, which is what runtime/frame_rate.c was written against (the limit of 30 turns
+# the set off). Keep patches like this one to offline play: on a Switch they are not online-safe, and a server may see
+# the timing difference.
+set fps60 KLM_FPS60 1
+site fps60 main 159866c 2a090149 2a0a03e9   # orr w9, w10, w9 -> mov w9, w10
+site fps60 main 3a61d14 2a090149 2a0a03e9   # orr w9, w10, w9 -> mov w9, w10
+
+# Native mouse aiming (runtime/mouse_native.c, TOTK_MOUSE_NATIVE): five sites of the player camera's update
+# (main+0x28f5520) become a bl to a host function that does what the game does unless the mouse is the sensor: the yaw
+# damping (the frame's yaw turn times the damping gain) at patch page +0xf60 (main+0x620bf60), the pitch follow (the
+# share of the distance to the pitch target moved this frame) at page +0xf50, the yaw turn (gain times rate, where the
+# yaw gain is read) at page +0xf30, and its two calls of the pitch curve (main+0x28fc170, gyro and plain paths) at
+# page +0xf40, which calls the curve itself. The function saves x30 in its prologue and reads it only to return.
+set mouse_native TOTK_MOUSE_NATIVE_PATCH 1
+site mouse_native main 28f7084 1e20098b 94e453b7   # fmul s11, s12, s0 (yaw turn * damping gain)
+site mouse_native main 28fa1e0 1e2209e1 94e4475c   # fmul s1, s15, s2 (pitch follow share)
+site mouse_native main 28f6df8 1e29090c 94e4544e   # fmul s12, s8, s9 (yaw gain * yaw rate)
+site mouse_native main 28f7c60 94001144 94e450b8   # bl pitch curve (gyro path)
+site mouse_native main 28f7d60 94001104 94e45078   # bl pitch curve (plain path)
+
+# Input first (runtime/input_first.c, TOTK_INPUT_FIRST): the system task's frame reads the controllers and runs the
+# gyro processor before its logic jobs instead of after them. Each site's bl goes to a host function on the patch
+# page. Where the task would start the logic jobs early, at the end of the previous frame (main+0x4dae230 and
+# main+0x4dae3d0, the task's two bases), the load of its flags hides the "start them early" bit while the setting is
+# on (page +0xf00), so its main step (main+0x4dae570) runs them; there, before the jobs, a host function updates the
+# controllers and runs the gyro processor (page +0xee0, the load kept). The main step's own call of the update then
+# goes to a host function that does nothing (page +0xed0), and when a late job runs the gyro processor (main+0x2afb77c)
+# its work is skipped, so it only hands out again what that work left (page +0xef0). The last site counts the
+# frame function's draws for the late-input gate (page +0xf20). x30, which each bl writes, is not live at the sites.
+set input_first TOTK_INPUT_FIRST_PATCH 1
+site input_first main 4dae2e4 b944f268 94517707   # ldr w8, [x19, #0x4f0] (the early start's flags)
+site input_first main 4dae484 b9430a68 9451769f   # ldr w8, [x19, #0x308] (the same for the other base)
+site input_first main 4dae8c8 f9426277 f9426277 94517586   # ldr x23, [x19, #0x4c0] (the main step starts the jobs)
+site input_first main 4daead0 f9405908 94517500   # ldr x8, [x8, #0xb0] (the controller manager's update)
+site input_first main 2afb7bc 9400019d 94dc41cd   # bl <the gyro processor's work> (main+0x2afb77c)
+site input_first main 45377ac f9407508 947351dd   # ldr x8, [x8, #0xe8] (the framework's draw)
+
+# Spin waits, from tools/spin_waits.py --exefs <Splatoon 3 12.0.1 exefs> --modules main,sdk: loops that only another
+# thread can end; their back-edges pass rt_spin_gate (runtime/kernel.c), TOTK_SPIN=0 keeps the core. Cross-checked with
+# tools/port_offsets.py --patches on 11.3.0's table: 553 of its 561 main lines are carried with certainty and each
+# equals a line here; the other 8 are two-instruction loops in code that changed around them: 7 carry, without
+# certainty, to a line here, and the code around the last one has no match (the remaining line here lies 0x20 before
+# where the shift of the nearest carried line puts it). 12.0.1 links SDK 22.2.11, another sdk file: its 3 lines are
+# 11.3.0's carried with certainty, and equal the search.
+# main: 561 spin waits
+spin main d0448 d0494   # 7 instructions; loads
+spin main d04e4 d0534   # 7 instructions; loads
+spin main d05ac d05f4   # 6 instructions; loads
+spin main d07e0 d07f8   # 7 instructions; loads
+spin main d0a50 d0a60   # 5 instructions; loads
+spin main d0b14 d0b20   # 4 instructions; loads
+spin main d1004 d101c   # 7 instructions; loads
+spin main d13a4 d13b0   # 4 instructions; loads
+spin main d18a0 d18b0   # 5 instructions; loads
+spin main 168e8c 168ec4   # 13 instructions; loads
+spin main 171bb0 171bb4   # 2 instructions; loads
+spin main 1b7950 1b7954   # 2 instructions; loads
+spin main 226c28 226ccc   # 19 instructions; stc
+spin main 2414e4 241508   # 10 instructions; loads
+spin main 6c72f4 6c72fc   # 3 instructions; loads
+spin main 9b4840 9b484c   # 4 instructions; loads
+spin main 9c7a60 9c7a70   # 5 instructions; loads
+spin main af4c90 af4cb0 af4cc0   # 13 instructions; loads
+spin main af4d0c af4d34 af4d44   # 15 instructions; loads
+spin main af4d78 af4da0 af4db0   # 15 instructions; loads
+spin main b2f1f4 b2f1fc   # 3 instructions; loads
+spin main bacbd4 bacbf4   # 9 instructions; loads
+spin main c26150 c261cc   # 32 instructions; loads
+spin main c73694 c736a8   # 6 instructions; loads
+spin main 11758e4 1175920   # 11 instructions; loads
+spin main 11da074 11da088   # 6 instructions; loads
+spin main 11dbe5c 11dbe74   # 7 instructions; loads
+spin main 11dbe80 11dbe8c   # 4 instructions; loads
+spin main 12b9d50 12b9d58   # 3 instructions; loads
+spin main 130c5f0 130c644 130c650   # 9 instructions; loads
+spin main 131510c 1315114   # 3 instructions; loads
+spin main 134e2e8 134e34c 134e354   # 12 instructions; loads
+spin main 13b9790 13b97e4 13b97f0   # 8 instructions; loads
+spin main 157f598 157f5fc   # 13 instructions; loads
+spin main 15fb090 15fb098   # 3 instructions; loads
+spin main 16dcd54 16dcd58   # 2 instructions; loads
+spin main 16dcdf0 16dcdf4   # 2 instructions; loads
+spin main 16dceb0 16dceb4   # 2 instructions; loads
+spin main 1939774 1939778   # 2 instructions; loads
+spin main 1939850 1939854   # 2 instructions; loads
+spin main 1939940 1939944   # 2 instructions; loads
+spin main 1939a30 1939a34   # 2 instructions; loads
+spin main 1939b20 1939b24   # 2 instructions; loads
+spin main 1939c20 1939c24   # 2 instructions; loads
+spin main 194cad4 194cad8   # 2 instructions; loads
+spin main 194cbb0 194cbb4   # 2 instructions; loads
+spin main 19824e0 19825a0   # 48 instructions; loads
+spin main 19f5170 19f5174   # 2 instructions; loads
+spin main 19f5250 19f5254   # 2 instructions; loads
+spin main 19f5340 19f5344   # 2 instructions; loads
+spin main 19f5430 19f5434   # 2 instructions; loads
+spin main 1a19020 1a19024   # 2 instructions; loads
+spin main 1a191c0 1a191c4   # 2 instructions; loads
+spin main 1a19390 1a19394   # 2 instructions; loads
+spin main 1a7f2d4 1a7f2d8   # 2 instructions; loads
+spin main 1a7f3b0 1a7f3b4   # 2 instructions; loads
+spin main 1abf950 1abf954   # 2 instructions; loads
+spin main 1abfa30 1abfa34   # 2 instructions; loads
+spin main 1abfb20 1abfb24   # 2 instructions; loads
+spin main 1abfc10 1abfc14   # 2 instructions; loads
+spin main 1abfd00 1abfd04   # 2 instructions; loads
+spin main 1abfe10 1abfe14   # 2 instructions; loads
+spin main 1abff10 1abff14   # 2 instructions; loads
+spin main 1ac7fd0 1ac7fd4   # 2 instructions; loads
+spin main 1ac80b0 1ac80b4   # 2 instructions; loads
+spin main 1ac8190 1ac8194   # 2 instructions; loads
+spin main 1ac8290 1ac8294   # 2 instructions; loads
+spin main 1ac83a0 1ac83a4   # 2 instructions; loads
+spin main 1ad6d24 1ad6d28   # 2 instructions; loads
+spin main 1ad6e00 1ad6e04   # 2 instructions; loads
+spin main 1ae5e24 1ae5e28   # 2 instructions; loads
+spin main 1ae5f00 1ae5f04   # 2 instructions; loads
+spin main 1aee0e0 1aee0e4   # 2 instructions; loads
+spin main 1aee1d0 1aee1d4   # 2 instructions; loads
+spin main 1aee454 1aee458   # 2 instructions; loads
+spin main 1b45230 1b45234   # 2 instructions; loads
+spin main 1b45310 1b45314   # 2 instructions; loads
+spin main 1b45400 1b45404   # 2 instructions; loads
+spin main 1b45500 1b45504   # 2 instructions; loads
+spin main 1b45600 1b45604   # 2 instructions; loads
+spin main 1b456f0 1b456f4   # 2 instructions; loads
+spin main 1b45800 1b45804   # 2 instructions; loads
+spin main 1b459c0 1b459c4   # 2 instructions; loads
+spin main 1b623b0 1b623b4   # 2 instructions; loads
+spin main 1b62470 1b62474   # 2 instructions; loads
+spin main 1b62560 1b62564   # 2 instructions; loads
+spin main 1b67b80 1b67b84   # 2 instructions; loads
+spin main 1b67c50 1b67c54   # 2 instructions; loads
+spin main 1b67d50 1b67d54   # 2 instructions; loads
+spin main 1b67e30 1b67e34   # 2 instructions; loads
+spin main 1b67f30 1b67f34   # 2 instructions; loads
+spin main 1bae070 1bae074   # 2 instructions; loads
+spin main 1bae150 1bae154   # 2 instructions; loads
+spin main 1bae230 1bae234   # 2 instructions; loads
+spin main 1bae320 1bae324   # 2 instructions; loads
+spin main 1bc35c4 1bc35c8   # 2 instructions; loads
+spin main 1bc36a0 1bc36a4   # 2 instructions; loads
+spin main 1bc37a0 1bc37a4   # 2 instructions; loads
+spin main 1bc3af0 1bc3af4   # 2 instructions; loads
+spin main 1bc3be0 1bc3be4   # 2 instructions; loads
+spin main 1be6920 1be6924   # 2 instructions; loads
+spin main 1be6a00 1be6a04   # 2 instructions; loads
+spin main 1be6af0 1be6af4   # 2 instructions; loads
+spin main 1be6be0 1be6be4   # 2 instructions; loads
+spin main 1bee5b4 1bee5b8   # 2 instructions; loads
+spin main 1bee6b0 1bee6b4   # 2 instructions; loads
+spin main 1bee7b4 1bee7b8   # 2 instructions; loads
+spin main 1bee8a0 1bee8a4   # 2 instructions; loads
+spin main 1cbe4fc 1cbe53c   # 6 instructions; loads
+spin main 1dc5140 1dc5144   # 2 instructions; loads
+spin main 1dc5220 1dc5224   # 2 instructions; loads
+spin main 1dc54b0 1dc54b4   # 2 instructions; loads
+spin main 1dc55a0 1dc55a4   # 2 instructions; loads
+spin main 1df06f0 1df06f4   # 2 instructions; loads
+spin main 1df07e0 1df07e4   # 2 instructions; loads
+spin main 1df08d4 1df08d8   # 2 instructions; loads
+spin main 1df09d0 1df09d4   # 2 instructions; loads
+spin main 1df0aa0 1df0aa4   # 2 instructions; loads
+spin main 1df0b50 1df0b54   # 2 instructions; loads
+spin main 1df0c30 1df0c34   # 2 instructions; loads
+spin main 1f177f0 1f177f4   # 2 instructions; loads
+spin main 1f179b0 1f179b4   # 2 instructions; loads
+spin main 1f17ab0 1f17ab4   # 2 instructions; loads
+spin main 1f17ba0 1f17ba4   # 2 instructions; loads
+spin main 1f1dd50 1f1dd54   # 2 instructions; loads
+spin main 1f1df10 1f1df14   # 2 instructions; loads
+spin main 1f1e010 1f1e014   # 2 instructions; loads
+spin main 1f1e100 1f1e104   # 2 instructions; loads
+spin main 1f7a280 1f7a284   # 2 instructions; loads
+spin main 1f7a490 1f7a494   # 2 instructions; loads
+spin main 1f7a9e0 1f7a9e4   # 2 instructions; loads
+spin main 1f7d540 1f7d544   # 2 instructions; loads
+spin main 1f94da0 1f94da4   # 2 instructions; loads
+spin main 1f94e80 1f94e84   # 2 instructions; loads
+spin main 1fc6040 1fc6044   # 2 instructions; loads
+spin main 1fc6210 1fc6214   # 2 instructions; loads
+spin main 1fc63f0 1fc63f4   # 2 instructions; loads
+spin main 1fc64e0 1fc64e4   # 2 instructions; loads
+spin main 1fc65d0 1fc65d4   # 2 instructions; loads
+spin main 1fc6a10 1fc6a14   # 2 instructions; loads
+spin main 2016300 2016304   # 2 instructions; loads
+spin main 20163f0 20163f4   # 2 instructions; loads
+spin main 21c5d80 21c5dc8   # 5 instructions; loads
+spin main 21f8984 21f8988   # 2 instructions; loads
+spin main 21f8a50 21f8a54   # 2 instructions; loads
+spin main 21f8b30 21f8b34   # 2 instructions; loads
+spin main 21f8c40 21f8c44   # 2 instructions; loads
+spin main 22cfc80 22cfda4   # 17 instructions; loads
+spin main 24bbf00 24bbf04   # 2 instructions; loads
+spin main 24bbfd0 24bbfd4   # 2 instructions; loads
+spin main 24bc0c0 24bc0c4   # 2 instructions; loads
+spin main 24c56b0 24c56b4   # 2 instructions; loads
+spin main 24c5844 24c5848   # 2 instructions; loads
+spin main 24c5a00 24c5a04   # 2 instructions; loads
+spin main 24c5bc0 24c5bc4   # 2 instructions; loads
+spin main 24e6b90 24e6b94   # 2 instructions; loads
+spin main 24e6c80 24e6c84   # 2 instructions; loads
+spin main 24e6e44 24e6e48   # 2 instructions; loads
+spin main 24fec00 24fec04   # 2 instructions; loads
+spin main 24fecf0 24fecf4   # 2 instructions; loads
+spin main 24fef70 24fef74   # 2 instructions; loads
+spin main 250ed60 250ed64   # 2 instructions; loads
+spin main 250ee50 250ee54   # 2 instructions; loads
+spin main 2529b00 2529b04   # 2 instructions; loads
+spin main 2529bf0 2529bf4   # 2 instructions; loads
+spin main 25645a0 25645a4   # 2 instructions; loads
+spin main 2564680 2564684   # 2 instructions; loads
+spin main 2564770 2564774   # 2 instructions; loads
+spin main 2569190 2569194   # 2 instructions; loads
+spin main 2569270 2569274   # 2 instructions; loads
+spin main 2569360 2569364   # 2 instructions; loads
+spin main 2579074 2579078   # 2 instructions; loads
+spin main 2579150 2579154   # 2 instructions; loads
+spin main 2579340 2579344   # 2 instructions; loads
+spin main 25dded0 25dded4   # 2 instructions; loads
+spin main 25ddf90 25ddf94   # 2 instructions; loads
+spin main 25e2f00 25e2f04   # 2 instructions; loads
+spin main 25e3294 25e3298   # 2 instructions; loads
+spin main 25e35f0 25e35f4   # 2 instructions; loads
+spin main 25f4180 25f4184   # 2 instructions; loads
+spin main 25f4280 25f4284   # 2 instructions; loads
+spin main 25f4390 25f4394   # 2 instructions; loads
+spin main 25f4470 25f4474   # 2 instructions; loads
+spin main 26aa054 26aa058   # 2 instructions; loads
+spin main 26aa294 26aa298   # 2 instructions; loads
+spin main 26cfbc4 26cfbc8   # 2 instructions; loads
+spin main 26cfc90 26cfc94   # 2 instructions; loads
+spin main 26f5fd4 26f5fd8   # 2 instructions; loads
+spin main 26f60a0 26f60a4   # 2 instructions; loads
+spin main 26f6180 26f6184   # 2 instructions; loads
+spin main 26f6290 26f6294   # 2 instructions; loads
+spin main 26f6380 26f6384   # 2 instructions; loads
+spin main 2939040 2939078   # 10 instructions; loads
+spin main 2939100 293913c   # 10 instructions; loads
+spin main 29391c0 29391fc   # 10 instructions; loads
+spin main 2939280 29392bc   # 10 instructions; loads
+spin main 2a7ce60 2a7ce68   # 3 instructions; loads
+spin main 2b62310 2b62314   # 2 instructions; loads
+spin main 2b623f0 2b623f4   # 2 instructions; loads
+spin main 2b625b0 2b625b4   # 2 instructions; loads
+spin main 2b626a0 2b626a4   # 2 instructions; loads
+spin main 2b62794 2b62798   # 2 instructions; loads
+spin main 2b62890 2b62894   # 2 instructions; loads
+spin main 2b62990 2b62994   # 2 instructions; loads
+spin main 2c96784 2c96788   # 2 instructions; loads
+spin main 2c96d80 2c96d84   # 2 instructions; loads
+spin main 2d28920 2d28924   # 2 instructions; loads
+spin main 2d28ac0 2d28ac4   # 2 instructions; loads
+spin main 2d28c70 2d28c74   # 2 instructions; loads
+spin main 2d28d70 2d28d74   # 2 instructions; loads
+spin main 2ddefc0 2ddefc4   # 2 instructions; loads
+spin main 2ddf0a0 2ddf0a4   # 2 instructions; loads
+spin main 2df1e40 2df1ef0   # 42 instructions; loads
+spin main 2e4a560 2e4a564   # 2 instructions; loads
+spin main 2e4a630 2e4a634   # 2 instructions; loads
+spin main 2e4a7e4 2e4a7e8   # 2 instructions; loads
+spin main 2e4a9a0 2e4a9a4   # 2 instructions; loads
+spin main 2e4ab60 2e4ab64   # 2 instructions; loads
+spin main 2e7cf40 2e7cf58   # 7 instructions; loads
+spin main 2ea0004 2ea0008   # 2 instructions; loads
+spin main 2ea00e4 2ea00e8   # 2 instructions; loads
+spin main 2ea01d0 2ea01d4   # 2 instructions; loads
+spin main 2ea0390 2ea0394   # 2 instructions; loads
+spin main 2f2f040 2f2f058   # 7 instructions; loads
+spin main 2fc70a0 2fc7124   # 13 instructions; loads
+spin main 3005dd4 3005dd8   # 2 instructions; loads
+spin main 316c1a0 316c1a4   # 2 instructions; loads
+spin main 316c290 316c294   # 2 instructions; loads
+spin main 316c380 316c384   # 2 instructions; loads
+spin main 3176320 3176324   # 2 instructions; loads
+spin main 3176400 3176404   # 2 instructions; loads
+spin main 3176500 3176504   # 2 instructions; loads
+spin main 31765e0 31765e4   # 2 instructions; loads
+spin main 3193650 3193654   # 2 instructions; loads
+spin main 31936f4 31936f8   # 2 instructions; loads
+spin main 3193850 3193854   # 2 instructions; loads
+spin main 31c5184 31c518c   # 3 instructions; loads
+spin main 338b630 338b634   # 2 instructions; loads
+spin main 34b8860 34b8868   # 3 instructions; loads
+spin main 34b9f40 34b9f48   # 3 instructions; loads
+spin main 34c62e0 34c62e8   # 3 instructions; loads
+spin main 34c7854 34c7864   # 5 instructions; loads
+spin main 34cca80 34cca8c   # 4 instructions; loads
+spin main 358a090 358a09c   # 4 instructions; loads
+spin main 362d518 362d530 362d538   # 9 instructions; loads
+spin main 362d5c8 362d5e0 362d5e8   # 9 instructions; loads
+spin main 36ac200 36ac214   # 4 instructions; loads
+spin main 36b1ae4 36b1b48   # 9 instructions; loads
+spin main 36b1b60 36b1bbc   # 9 instructions; loads
+spin main 36b1bc4 36b1c28   # 9 instructions; loads
+spin main 36b1c30 36b1c8c   # 9 instructions; loads
+spin main 36b1c94 36b1cf8   # 9 instructions; loads
+spin main 36b1d00 36b1d5c   # 9 instructions; loads
+spin main 36b1d64 36b1dc8   # 9 instructions; loads
+spin main 36b1f70 36b1fcc   # 9 instructions; loads
+spin main 36b20b0 36b210c   # 9 instructions; loads
+spin main 36b2130 36b218c   # 9 instructions; loads
+spin main 36b21b0 36b220c   # 9 instructions; loads
+spin main 36b2214 36b2278   # 9 instructions; loads
+spin main 36b2280 36b22dc   # 9 instructions; loads
+spin main 36b22e4 36b2348   # 9 instructions; loads
+spin main 36bd870 36bd878   # 3 instructions; loads
+spin main 36d31f0 36d31f8   # 3 instructions; loads
+spin main 36d68a4 36d68ac   # 3 instructions; loads
+spin main 36dbd50 36dbd58   # 3 instructions; loads
+spin main 36e4cb0 36e4cb8   # 3 instructions; loads
+spin main 37202c4 37202cc   # 3 instructions; loads
+spin main 3724344 372434c   # 3 instructions; loads
+spin main 3736be0 3736c18   # 8 instructions; loads
+spin main 3736c50 3736c88   # 8 instructions; loads
+spin main 37bfd78 37bfdd8 37bfde0   # 14 instructions; loads
+spin main 37c0d40 37c0d44   # 2 instructions; loads
+spin main 37c0e10 37c0e14   # 2 instructions; loads
+spin main 37c0f00 37c0f04   # 2 instructions; loads
+spin main 37c0fe0 37c0fe4   # 2 instructions; loads
+spin main 37c10d0 37c10d4   # 2 instructions; loads
+spin main 37c11b0 37c11b4   # 2 instructions; loads
+spin main 37c12a0 37c12a4   # 2 instructions; loads
+spin main 37c1394 37c1398   # 2 instructions; loads
+spin main 37c1490 37c1494   # 2 instructions; loads
+spin main 37c1580 37c1584   # 2 instructions; loads
+spin main 37c1670 37c1674   # 2 instructions; loads
+spin main 37c1754 37c1758   # 2 instructions; loads
+spin main 37c1844 37c1848   # 2 instructions; loads
+spin main 37c1940 37c1944   # 2 instructions; loads
+spin main 37c1a40 37c1a44   # 2 instructions; loads
+spin main 37c1b34 37c1b38   # 2 instructions; loads
+spin main 37c53b4 37c53b8   # 2 instructions; loads
+spin main 37f12a4 37f1324 37f132c   # 18 instructions; loads
+spin main 37fd5a0 37fd610   # 19 instructions; loads
+spin main 37fe210 37fe214   # 2 instructions; loads
+spin main 3844500 3844504   # 2 instructions; loads
+spin main 38446a4 38446a8   # 2 instructions; loads
+spin main 38447a0 38447a4   # 2 instructions; loads
+spin main 3844960 3844964   # 2 instructions; loads
+spin main 3844a50 3844a54   # 2 instructions; loads
+spin main 3845d00 3845d08   # 3 instructions; loads
+spin main 3870ab4 3870ab8   # 2 instructions; loads
+spin main 38940e4 3894140   # 10 instructions; loads
+spin main 38ba130 38ba134   # 2 instructions; loads
+spin main 3911e38 3911fa8 3911fac 3911fb4   # 10 instructions; loads
+spin main 3925600 3925604   # 2 instructions; loads
+spin main 3925700 3925704   # 2 instructions; loads
+spin main 39259c0 39259c4   # 2 instructions; loads
+spin main 3925ac0 3925ac4   # 2 instructions; loads
+spin main 39930f0 39930f8   # 3 instructions; loads
+spin main 39932f0 39932f4   # 2 instructions; loads
+spin main 39933b0 39933b4   # 2 instructions; loads
+spin main 3993710 3993714   # 2 instructions; loads
+spin main 39938e0 39938e4   # 2 instructions; loads
+spin main 3993b90 3993b94   # 2 instructions; loads
+spin main 3993c80 3993c84   # 2 instructions; loads
+spin main 3994330 3994334   # 2 instructions; loads
+spin main 3a9bb20 3a9bb9c   # 16 instructions; loads
+spin main 3ae8870 3ae8878   # 3 instructions; loads
+spin main 3b34230 3b34238   # 3 instructions; loads
+spin main 3b3dc70 3b3dc74   # 2 instructions; loads
+spin main 3b3e7e0 3b3e7e4   # 2 instructions; loads
+spin main 3b3e8d0 3b3e8d4   # 2 instructions; loads
+spin main 3b3f380 3b3f384   # 2 instructions; loads
+spin main 3b4dbd4 3b4dbd8   # 2 instructions; loads
+spin main 3b4dcd0 3b4dcd4   # 2 instructions; loads
+spin main 3b4e520 3b4e524   # 2 instructions; loads
+spin main 3b5f220 3b5f224   # 2 instructions; loads
+spin main 3b5f300 3b5f304   # 2 instructions; loads
+spin main 3b5f7b0 3b5f7b4   # 2 instructions; loads
+spin main 3b661f4 3b661f8   # 2 instructions; loads
+spin main 3b73c04 3b73c14   # 5 instructions; loads
+spin main 3b7fe04 3b7fe08   # 2 instructions; loads
+spin main 3c50670 3c50678   # 3 instructions; loads
+spin main 3c527c0 3c527c4   # 2 instructions; loads
+spin main 3c52860 3c52864   # 2 instructions; loads
+spin main 3c5d6c4 3c5d6c8   # 2 instructions; loads
+spin main 3c5d7c4 3c5d7c8   # 2 instructions; loads
+spin main 3c6c1a4 3c6c204 3c6c20c   # 14 instructions; loads
+spin main 3c738d0 3c738d4   # 2 instructions; loads
+spin main 3c73980 3c73984   # 2 instructions; loads
+spin main 3c73a80 3c73a84   # 2 instructions; loads
+spin main 3c73b64 3c73b68   # 2 instructions; loads
+spin main 3c7b814 3c7b81c   # 3 instructions; loads
+spin main 3c80390 3c80394   # 2 instructions; loads
+spin main 3c80430 3c80434   # 2 instructions; loads
+spin main 3cbf9e4 3cbf9e8   # 2 instructions; loads
+spin main 3cbfac4 3cbfac8   # 2 instructions; loads
+spin main 3cbfc84 3cbfc88   # 2 instructions; loads
+spin main 3cc3b20 3cc3b24   # 2 instructions; loads
+spin main 3ced920 3ced924   # 2 instructions; loads
+spin main 3cf7190 3cf7194   # 2 instructions; loads
+spin main 3d09dc4 3d09dd4   # 5 instructions; loads
+spin main 3d16ca4 3d16ca8   # 2 instructions; loads
+spin main 3d16d84 3d16d88   # 2 instructions; loads
+spin main 3d17810 3d17814   # 2 instructions; loads
+spin main 3d19c60 3d19c64   # 2 instructions; loads
+spin main 3d1a170 3d1a174   # 2 instructions; loads
+spin main 3d1a340 3d1a344   # 2 instructions; loads
+spin main 3d1a430 3d1a434   # 2 instructions; loads
+spin main 3d1fa10 3d1fa14   # 2 instructions; loads
+spin main 3d1fc90 3d1fc94   # 2 instructions; loads
+spin main 3d200d0 3d200d4   # 2 instructions; loads
+spin main 3d48110 3d48114   # 2 instructions; loads
+spin main 3dbae90 3dbae98   # 3 instructions; loads
+spin main 3e06a30 3e06a34   # 2 instructions; loads
+spin main 3e06b00 3e06b04   # 2 instructions; loads
+spin main 3e06c00 3e06c04   # 2 instructions; loads
+spin main 3e06d00 3e06d04   # 2 instructions; loads
+spin main 3e06e00 3e06e04   # 2 instructions; loads
+spin main 3e89670 3e89678   # 3 instructions; loads
+spin main 3e8dbd0 3e8dbd8   # 3 instructions; loads
+spin main 3eec830 3eec870   # 6 instructions; loads
+spin main 40d86b4 40d86b8   # 2 instructions; loads
+spin main 40d8770 40d8774   # 2 instructions; loads
+spin main 40d8870 40d8874   # 2 instructions; loads
+spin main 40d8a20 40d8a24   # 2 instructions; loads
+spin main 40d90d0 40d90d4   # 2 instructions; loads
+spin main 40d9370 40d9374   # 2 instructions; loads
+spin main 40d9450 40d9454   # 2 instructions; loads
+spin main 4117f60 4117f6c   # 4 instructions; loads
+spin main 4119120 411912c   # 4 instructions; loads
+spin main 414bff4 414bff8   # 2 instructions; loads
+spin main 414c180 414c184   # 2 instructions; loads
+spin main 414c280 414c284   # 2 instructions; loads
+spin main 414c380 414c384   # 2 instructions; loads
+spin main 414f004 414f008   # 2 instructions; loads
+spin main 414f974 414f978   # 2 instructions; loads
+spin main 4150104 4150108   # 2 instructions; loads
+spin main 41507c4 41507c8   # 2 instructions; loads
+spin main 4150cc0 4150cc4   # 2 instructions; loads
+spin main 4151c54 4151c58   # 2 instructions; loads
+spin main 41522c0 41522c4   # 2 instructions; loads
+spin main 415db90 415db94   # 2 instructions; loads
+spin main 415dc70 415dc74   # 2 instructions; loads
+spin main 415def0 415def4   # 2 instructions; loads
+spin main 415dff0 415dff4   # 2 instructions; loads
+spin main 4181a00 4181a04   # 2 instructions; loads
+spin main 4181ac0 4181ac4   # 2 instructions; loads
+spin main 4181c80 4181c84   # 2 instructions; loads
+spin main 4181d74 4181d78   # 2 instructions; loads
+spin main 4181e70 4181e74   # 2 instructions; loads
+spin main 4182020 4182024   # 2 instructions; loads
+spin main 424e8f0 424e8f4   # 2 instructions; loads
+spin main 424e9b0 424e9b4   # 2 instructions; loads
+spin main 424eab0 424eab4   # 2 instructions; loads
+spin main 424ec60 424ec64   # 2 instructions; loads
+spin main 424f074 424f078   # 2 instructions; loads
+spin main 4266ca0 4266ca4   # 2 instructions; loads
+spin main 4266d60 4266d64   # 2 instructions; loads
+spin main 4266e50 4266e54   # 2 instructions; loads
+spin main 4267024 4267028   # 2 instructions; loads
+spin main 4267120 4267124   # 2 instructions; loads
+spin main 4267220 4267224   # 2 instructions; loads
+spin main 4267400 4267404   # 2 instructions; loads
+spin main 42674f0 42674f4   # 2 instructions; loads
+spin main 4267600 4267604   # 2 instructions; loads
+spin main 42676e4 42676e8   # 2 instructions; loads
+spin main 426f174 426f178   # 2 instructions; loads
+spin main 426f230 426f234   # 2 instructions; loads
+spin main 426f390 426f394   # 2 instructions; loads
+spin main 426f760 426f764   # 2 instructions; loads
+spin main 426f970 426f974   # 2 instructions; loads
+spin main 426fae0 426fae4   # 2 instructions; loads
+spin main 4270744 4270748   # 2 instructions; loads
+spin main 4270820 4270824   # 2 instructions; loads
+spin main 4270a00 4270a04   # 2 instructions; loads
+spin main 4270ed0 4270ed4   # 2 instructions; loads
+spin main 4271170 4271174   # 2 instructions; loads
+spin main 4271350 4271354   # 2 instructions; loads
+spin main 4288660 4288664   # 2 instructions; loads
+spin main 4288720 4288724   # 2 instructions; loads
+spin main 4288800 4288804   # 2 instructions; loads
+spin main 4288b44 4288b48   # 2 instructions; loads
+spin main 4288e80 4288e84   # 2 instructions; loads
+spin main 42cd530 42cd534   # 2 instructions; loads
+spin main 42cd8d0 42cd8d4   # 2 instructions; loads
+spin main 42cdac0 42cdac4   # 2 instructions; loads
+spin main 42cdb80 42cdb84   # 2 instructions; loads
+spin main 42cdcf0 42cdcf4   # 2 instructions; loads
+spin main 42cddc0 42cddc4   # 2 instructions; loads
+spin main 42ce260 42ce264   # 2 instructions; loads
+spin main 42ce2f4 42ce2f8   # 2 instructions; loads
+spin main 42ce7a0 42ce7a4   # 2 instructions; loads
+spin main 42cea14 42cea18   # 2 instructions; loads
+spin main 42ceb00 42ceb04   # 2 instructions; loads
+spin main 42cecd0 42cecd4   # 2 instructions; loads
+spin main 42cedd0 42cedd4   # 2 instructions; loads
+spin main 42cf3f0 42cf3f4   # 2 instructions; loads
+spin main 43211c0 43211c4   # 2 instructions; loads
+spin main 4321384 4321388   # 2 instructions; loads
+spin main 43214f0 43214f4   # 2 instructions; loads
+spin main 4321750 4321754   # 2 instructions; loads
+spin main 4325600 4325604   # 2 instructions; loads
+spin main 43314f4 43314f8   # 2 instructions; loads
+spin main 43315a0 43315a4   # 2 instructions; loads
+spin main 4331670 4331674   # 2 instructions; loads
+spin main 43317e0 43317e4   # 2 instructions; loads
+spin main 43318a0 43318a4   # 2 instructions; loads
+spin main 4331a00 4331a04   # 2 instructions; loads
+spin main 4331ad0 4331ad4   # 2 instructions; loads
+spin main 4331b90 4331b94   # 2 instructions; loads
+spin main 4331e10 4331e14   # 2 instructions; loads
+spin main 4331eb4 4331eb8   # 2 instructions; loads
+spin main 4331f50 4331f54   # 2 instructions; loads
+spin main 4332020 4332024   # 2 instructions; loads
+spin main 4332120 4332124   # 2 instructions; loads
+spin main 43322e0 43322e4   # 2 instructions; loads
+spin main 43323d0 43323d4   # 2 instructions; loads
+spin main 4332590 4332594   # 2 instructions; loads
+spin main 4332690 4332694   # 2 instructions; loads
+spin main 4332780 4332784   # 2 instructions; loads
+spin main 4332ad0 4332ad4   # 2 instructions; loads
+spin main 4332ba4 4332ba8   # 2 instructions; loads
+spin main 4344220 4344224   # 2 instructions; loads
+spin main 43442b0 43442b4   # 2 instructions; loads
+spin main 43443a0 43443a4   # 2 instructions; loads
+spin main 43444a0 43444a4   # 2 instructions; loads
+spin main 4344590 4344594   # 2 instructions; loads
+spin main 4344670 4344674   # 2 instructions; loads
+spin main 4344750 4344754   # 2 instructions; loads
+spin main 4377c60 4377c64   # 2 instructions; loads
+spin main 4377e10 4377e14   # 2 instructions; loads
+spin main 4378164 4378168   # 2 instructions; loads
+spin main 43a73c0 43a73c8   # 3 instructions; loads
+spin main 4405be4 4405be8   # 2 instructions; loads
+spin main 4405d80 4405d84   # 2 instructions; loads
+spin main 45a03b8 45a041c   # 13 instructions; loads
+spin main 45af130 45af138   # 3 instructions; loads
+spin main 45af140 45af144   # 2 instructions; loads
+spin main 45af1d4 45af1dc   # 3 instructions; loads
+spin main 45af264 45af26c   # 3 instructions; loads
+spin main 45af274 45af278   # 2 instructions; loads
+spin main 45af2a0 45af2a8   # 3 instructions; loads
+spin main 45af2b0 45af2b4   # 2 instructions; loads
+spin main 45af2e0 45af2e8   # 3 instructions; loads
+spin main 45af4e0 45af4e8   # 3 instructions; loads
+spin main 45af4f0 45af4f4   # 2 instructions; loads
+spin main 45af570 45af578   # 3 instructions; loads
+spin main 45af764 45af76c   # 3 instructions; loads
+spin main 45af770 45af774   # 2 instructions; loads
+spin main 45af790 45af798   # 3 instructions; loads
+spin main 45d111c 45d1138   # 8 instructions; loads
+spin main 464a858 464a870 464a878   # 9 instructions; loads
+spin main 472a9a0 472a9a8   # 3 instructions; loads
+spin main 472aa90 472aa98   # 3 instructions; loads
+spin main 472ab80 472ab88   # 3 instructions; loads
+spin main 475098c 47509b8   # 12 instructions; loads
+spin main 4751240 475125c   # 8 instructions; loads
+spin main 47ecc18 47ecc30   # 7 instructions; loads
+spin main 4815214 4815280   # 12 instructions; loads
+spin main 485d3b0 485d408 485d414   # 11 instructions; loads
+spin main 485d6c0 485d718 485d724   # 11 instructions; loads
+spin main 48b9230 48b92dc   # 8 instructions; loads
+spin main 4936944 493694c   # 3 instructions; loads
+spin main 494d948 494d964   # 8 instructions; loads
+spin main 4961664 4961684   # 4 instructions; loads
+spin main 4961860 4961880   # 4 instructions; loads
+spin main 4b08800 4b08818   # 7 instructions; loads
+spin main 4c65b80 4c65b88   # 3 instructions; loads
+spin main 4c65b90 4c65b94   # 2 instructions; loads
+spin main 4c65ca0 4c65ca8   # 3 instructions; loads
+spin main 4c66d90 4c66d98   # 3 instructions; loads
+spin main 4c66da0 4c66da4   # 2 instructions; loads
+spin main 4c66fa0 4c66fa8   # 3 instructions; loads
+spin main 4c66fe0 4c66fe8   # 3 instructions; loads
+spin main 4c66ff0 4c66ff4   # 2 instructions; loads
+spin main 4c67090 4c67098   # 3 instructions; loads
+spin main 4c670a0 4c670a4   # 2 instructions; loads
+spin main 4c671d0 4c671d8   # 3 instructions; loads
+spin main 4c67240 4c67248   # 3 instructions; loads
+spin main 4c67264 4c6726c   # 3 instructions; loads
+spin main 4c67274 4c67278   # 2 instructions; loads
+spin main 4c672d4 4c672dc   # 3 instructions; loads
+spin main 4c67374 4c6737c   # 3 instructions; loads
+spin main 4c67384 4c67388   # 2 instructions; loads
+spin main 4c673b0 4c673b8   # 3 instructions; loads
+spin main 4c67520 4c67528   # 3 instructions; loads
+spin main 4c67530 4c67534   # 2 instructions; loads
+spin main 4c67574 4c6757c   # 3 instructions; loads
+spin main 4c68a10 4c68a18   # 3 instructions; loads
+spin main 4c68a20 4c68a24   # 2 instructions; loads
+spin main 4c68b10 4c68b18   # 3 instructions; loads
+spin main 4c69f84 4c69f8c   # 3 instructions; loads
+spin main 4c69f94 4c69f98   # 2 instructions; loads
+spin main 4c6a070 4c6a078   # 3 instructions; loads
+spin main 4c6a080 4c6a084   # 2 instructions; loads
+spin main 4c6a160 4c6a168   # 3 instructions; loads
+spin main 4c6a184 4c6a18c   # 3 instructions; loads
+spin main 4c6ac14 4c6ac1c   # 3 instructions; loads
+spin main 4c6ac24 4c6ac28   # 2 instructions; loads
+spin main 4c6ae74 4c6ae7c   # 3 instructions; loads
+spin main 4c6ae90 4c6ae98   # 3 instructions; loads
+spin main 4c6aea0 4c6aea4   # 2 instructions; loads
+spin main 4c6b3c4 4c6b3cc   # 3 instructions; loads
+spin main 4c6cd60 4c6cd68   # 3 instructions; loads
+spin main 4c6cd74 4c6cd78   # 2 instructions; loads
+spin main 4c6ce54 4c6ce5c   # 3 instructions; loads
+spin main 4c6e700 4c6e708   # 3 instructions; loads
+spin main 4c6e710 4c6e714   # 2 instructions; loads
+spin main 4c6ea00 4c6ea08   # 3 instructions; loads
+spin main 4ccef94 4ccefb0   # 8 instructions; loads
+spin main 4ce2efc 4ce2f10 4ce2f1c   # 9 instructions; loads
+spin main 4ce302c 4ce3044   # 7 instructions; loads
+spin main 4ce3048 4ce3054   # 4 instructions; loads
+# sdk: 3 spin waits
+spin sdk 2d3654 2d3668   # 6 instructions; loads
+spin sdk 443d84 443da4   # 9 instructions; loads
+spin sdk 542374 5424b8   # 32 instructions; loads

@@ -178,7 +178,9 @@ left stick for three seconds in the local lobby (`main+0x3955360`); the lobby th
 job `InitLan`) instead of mode 2 (local wireless, `InitLocal`). The title screen and the news belong to the plaza's
 start from Boot: another scene skips them, and `plaza` stores 6 as the plaza's entry kind (its state at `+0x6658`,
 field `+0x30`, where the boot choice stores 1), the value the game uses when it sends the player back to the plaza
-after a network error, so the plaza starts in free play.
+after a network error, so the plaza starts in free play. The offsets are 11.2.0's; each build's are its row of
+`runtime/splat3_addr.c` (12.0.1 has more scene states: the plaza's at `+0x6928`, the local lobby's at `+0x6948`). A
+build whose row lacks one leaves `plaza` or `lobby-lan` off and says so in the log.
 
 ## The save file
 

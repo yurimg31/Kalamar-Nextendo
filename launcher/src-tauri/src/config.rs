@@ -201,7 +201,7 @@ pub fn ancestors_in_profile(start: &Path, profile: Option<&Path>) -> Vec<PathBuf
 
 /// First guess of the game folder: `KALAMAR_GAME_ROOT`, else a `work\splatoon3-<version>` folder found by walking up
 /// from the launcher executable and the current directory, inside the user's profile only: the current version's, else
-/// the previous one's (an install not yet updated: still playable offline, and the page asks for the game update).
+/// a previous one's (an install not yet updated: still playable offline, and the page asks for the game update).
 pub fn default_root() -> Option<PathBuf> {
     if let Some(v) = game_root_env() {
         return Some(v);
@@ -210,11 +210,12 @@ pub fn default_root() -> Option<PathBuf> {
     let profile = user_profile();
     for start in starts.into_iter().flatten() {
         for dir in ancestors_in_profile(&start, profile.as_deref()) {
-            for name in [crate::installer::gamever::CURRENT.game_dir, crate::installer::gamever::PREVIOUS.game_dir] {
-                let cand = dir.join("work").join(name);
-                if cand.is_dir() {
-                    return Some(cand);
-                }
+            let cand = dir.join("work").join(crate::installer::gamever::CURRENT.game_dir);
+            if cand.is_dir() {
+                return Some(cand);
+            }
+            if let Some((_, old)) = crate::installer::gamever::previous_game(&dir) {
+                return Some(old);
             }
         }
     }

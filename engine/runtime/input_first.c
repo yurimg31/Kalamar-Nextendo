@@ -1,4 +1,4 @@
-// Input first for Splatoon 3 11.3.0 (input_first.h). Measured with TOTK_MGYRO_BENCH's image test and timeline marks
+// Input first for Splatoon 3 11.3.0 and 12.0.1 (input_first.h; the offsets below are 11.3.0's). Measured with TOTK_MGYRO_BENCH's image test and timeline marks
 // (CSV M and A lines, fn_trace) at 60 fps, the game's system task runs a frame as: at the end of the previous frame,
 // after the frame's wait for the display (main+0x4da1360, or main+0x4da11c0 for the task's other base), it starts the
 // logic jobs on the worker threads (the scene, the actors, the player camera); the framework then draws, handing the

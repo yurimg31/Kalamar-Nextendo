@@ -19,10 +19,10 @@ stray `KLM_LAN` in the shell cannot turn an offline launch into a network one. A
 `--profile <root>\userdata\profile`; the user data folder is `<root>\userdata`, so a custom root never touches another
 folder's save.
 
-A game folder named for another game version than the one the launcher builds (`work\splatoon3-11.2.0` while it builds
-11.3.0: `installer::gamever::is_outdated_root`) still starts, for solo play: nothing in a launch depends on the version.
+A game folder named for another game version than the one the launcher builds (`work\splatoon3-11.3.0` while it builds
+12.0.1: `installer::gamever::is_outdated_root`) still starts, for solo play: nothing in a launch depends on the version.
 It is not offered for online play (the community pages ask for the game update, the match runner refuses a match, the
-server is not told of the game: [install-wizard.md](install-wizard.md), "One game version, and the update to the next").
+server is told it runs nothing, private matches and the `lan` start are refused: [install-wizard.md](install-wizard.md), "One game version, and the update to the next").
 
 ## Start modes
 

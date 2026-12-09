@@ -9,7 +9,7 @@ Install the launcher, let it build the game from your own files, play offline. N
   not verified** with this game (a crash at load and graphical defects were reported on one).
 - About 15 GB free on the install drive for a first install, about 13 GB used afterwards (the wizard checks the
   space before every step).
-- Your own files, dumped from your own console: the game, its **11.3.0** update, and your console's keys file. They are
+- Your own files, dumped from your own console: the game, its **12.0.1** update, and your console's keys file. They are
   only read; the wizard never copies, uploads or modifies them.
 
 ## 1. Install and build
@@ -78,7 +78,7 @@ is in the Play screen's *Advanced* drawer; see [engine/docs/lan-play.md](../engi
 
 | What | Where |
 |---|---|
-| The built game, your saves, logs, caches | `<install>\work\splatoon3-11.3.0\` (`userdata\` holds saves, logs and caches) |
+| The built game, your saves, logs, caches | `<install>\work\splatoon3-12.0.1\` (`userdata\` holds saves, logs and caches) |
 | The launcher's data (profile, servers, settings of the launcher) | `%APPDATA%\dev.kalamar.launcher\` (a pre-release launcher's `dev.splat3recomp.launcher` folder is moved there at the first start) |
 | The engine source the wizard compiled | `<install>\src\` |
 
@@ -90,13 +90,13 @@ Everything in the install folder except your saves and settings is derived from 
   resumes at that step, and closing the launcher in the middle is safe (the next start offers to resume). Each step's
   log is in `<install>\logs\`.
 - **"Wrong update" or a version error**: the wizard recognizes the update by the hash of its program; only the
-  **11.3.0** update is supported. The 11.2.0 update, which earlier versions of Kalamar used, is named as such and
-  refused.
-- **"Game update needed" on the Play page**: your game was built for 11.2.0. It still starts for offline play; online
-  play needs 11.3.0. Click **Update the game**: the wizard asks for the 11.3.0 update file (the base game and the
-  keys file again only if it cannot find them), builds 11.3.0 next to your game, copies your saves and profile into
-  it, and deletes the 11.2.0 folder (about 14 GB) only after the new game has passed its checks. If the update
-  fails, nothing is deleted and your 11.2.0 game stays as it was.
+  **12.0.1** update is supported. The 11.3.0 and 11.2.0 updates, which earlier versions of Kalamar used, are named
+  as such and refused.
+- **"Game update needed" on the Play page**: your game was built for 11.3.0 (or 11.2.0). It still starts for offline
+  play; online play needs 12.0.1. Click **Update the game**: the wizard asks for the 12.0.1 update file (the base game
+  and the keys file again only if it cannot find them), builds 12.0.1 next to your game, copies your saves, profile
+  and settings into it, and deletes the old folder (about 14 GB) only after the new game has passed its checks. If the
+  update fails, nothing is deleted and your old game stays as it was. An 11.2.0 game is updated straight to 12.0.1.
 - **Not enough space**: the wizard checks before every step and says how much it needs; free space or choose another
   drive.
 - **The game does not start or crashes**: update your graphics driver first. The launcher's simple mode offers

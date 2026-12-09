@@ -20,7 +20,8 @@
 // 2. The camera's yaw damping (the reversal easing of mouse_gyro.h mgyro_frame_yaw). The player camera
 //    (main+0x28f4e20) multiplies each frame's yaw turn by a gain that drops, to 0.1 at least, when the turn follows
 //    motion in the other direction and recovers over about ten frames, and keeps the part it cut to give back later.
-//    The multiplication is replaced by a host call (recomp/patches-splatoon3-v1130.txt, set mouse_native): while the
+//    The multiplication is replaced by a host call (recomp/patches-splatoon3-v1130.txt and -v1201.txt, set
+//    mouse_native; the main offsets in this file are 11.3.0's): while the
 //    mouse is the sensor the turn is taken whole and nothing is kept back; otherwise it multiplies as the game does.
 // 3. The camera's pitch follow. The same camera maps the controller's pitch (plus the stick's) through its pitch curve
 //    and limits to a target, then moves its pitch (the float at +0x16c, -1 down to 1 up) toward that target by a share

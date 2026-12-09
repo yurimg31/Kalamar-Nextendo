@@ -145,6 +145,8 @@ pub fn run() {
         })
         .invoke_handler(traced(tauri::generate_handler![
             nextendo::nextendo_status,
+            nextendo::nextendo_plaza,
+            nextendo::nextendo_plaza_available,
             nextendo::nextendo_login,
             nextendo::nextendo_verify,
             nextendo::nextendo_disconnect,

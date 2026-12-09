@@ -12,7 +12,7 @@ The Locker shows the game's own names and icons. They are read from **your** Rom
   archives (`Mals/EUfr|EUen|USes|JPja`, one per interface language) and their texts. `game/bntx.rs` BNTX textures: Tegra block-linear deswizzle
   (`tegra_swizzle`), ASTC/BCn decode (`texture2ddecoder`), PNG (`png`).
 - **Build tags.** The RomFS names its tables and message archives with a tag that changes between game builds
-  (`RSDB/<table>.Product.<tag>.rstbl.byml.zs`, `Mals/<lang>.Product.<tag>.sarc.zs`: `b20` in 11.2.0, `b30` in 11.3.0). Nothing
+  (`RSDB/<table>.Product.<tag>.rstbl.byml.zs`, `Mals/<lang>.Product.<tag>.sarc.zs`: `b20` in 11.2.0, `b30` in 11.3.0, `c00` in 12.0.1). Nothing
   in the launcher assumes a tag: `game/catalogue.rs` finds the table or archive by its name and `.Product.` whatever follows, and
   `kit-tools/profile/s3save.py` (`rsdb`) takes the one tag the RomFS index holds for that table (an index with none, or
   with two, is an error that says so). A test builds a synthetic RomFS with mixed tags.

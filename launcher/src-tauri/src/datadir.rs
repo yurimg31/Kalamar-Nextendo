@@ -172,6 +172,12 @@ static GUARD: OnceLock<std::fs::File> = OnceLock::new();
 /// The data folder, decided (and the old one moved) at the first call: `lib::run` makes it before anything else.
 pub fn current() -> &'static Resolved {
     RESOLVED.get_or_init(|| {
+        if let Some(root) = option_env!("KALAMAR_NEXTENDO_TEST_ROOT") {
+            let dir = Path::new(root).join("Build/work/nextendo-launcher-profile");
+            return Resolved { webview: Some(dir.join("webview")), dir, outcome: Outcome::Override {
+                var: "KALAMAR_NEXTENDO_TEST_ROOT".into(),
+            }};
+        }
         let r = decide(&|k| std::env::var_os(k));
         crate::trace::mark(&format!("datadir:{} {}", r.dir.display(), describe(&r.outcome)));
         r

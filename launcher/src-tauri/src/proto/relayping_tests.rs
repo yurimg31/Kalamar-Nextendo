@@ -764,3 +764,56 @@ fn names_go_through_the_hubs_resolver_once() {
         assert_eq!((names.lookups.load(SeqCst), x.count(), y.count()), (3, 1, 1), "looked up and measured once per ten minutes");
     });
 }
+
+/// A game of another version than the launcher's (before its game update) is declared as running nothing, with its own
+/// version in `build`: what an earlier launcher declared for it when it was current does not stay on the server, and
+/// the relay times are not sent for it. A current game's declaration names this launcher's game version.
+#[test]
+fn a_game_of_another_version_replaces_its_declaration_with_one_of_nothing() {
+    struct Old;
+    impl GameHost for Old {
+        fn launch(&self, _: Vec<(String, String)>) -> Result<(), String> {
+            Ok(())
+        }
+        fn status(&self) -> GameRun {
+            GameRun::default()
+        }
+        fn stop(&self) {}
+        fn build_id(&self) -> String {
+            crate::proto::engine::build_label_for(Some("kit"), "11.3.0")
+        }
+        fn other_game_version(&self) -> Option<String> {
+            Some("11.3.0".into())
+        }
+    }
+    struct Current;
+    impl GameHost for Current {
+        fn launch(&self, _: Vec<(String, String)>) -> Result<(), String> {
+            Ok(())
+        }
+        fn status(&self) -> GameRun {
+            GameRun::default()
+        }
+        fn stop(&self) {}
+        fn build_id(&self) -> String {
+            crate::proto::engine::build_label(Some("kit"))
+        }
+    }
+    let a = api(|_| meta(vec![]));
+    rt().block_on(async {
+        let s = one(&a, &prober(), true).await;
+        let rtt: Rtt = [("eu".to_string(), Some(20))].into_iter().collect();
+        assert!(Old.game_outdated() && !Current.game_outdated());
+        crate::proto::declare_game(&s.client, Arc::new(Old), Some(rtt.clone())).await.unwrap();
+        crate::proto::declare_game(&s.client, Arc::new(Current), Some(rtt)).await.unwrap();
+        let puts = a.puts();
+        assert_eq!(puts.len(), 2, "both are declared");
+        let (old, now) = (&puts[0].1, &puts[1].1);
+        assert_eq!((old["modes"].clone(), old["stages"].clone()), (json!([]), json!([])));
+        assert!(old["build"].as_str().unwrap().ends_with(" game/11.3.0"), "{old}");
+        assert!(old.get("launcher").is_none() && old.get("engine").is_none() && old.get("contracts").is_none(), "{old}");
+        assert!(now["build"].as_str().unwrap().ends_with(&format!(" game/{}", crate::installer::gamever::CURRENT.display)), "{now}");
+        assert_eq!(now["launcher"]["relay_rtt_ms"]["eu"], 20);
+        assert!(!now["modes"].as_array().unwrap().is_empty());
+    });
+}

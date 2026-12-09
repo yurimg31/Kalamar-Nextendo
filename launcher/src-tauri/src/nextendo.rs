@@ -92,7 +92,7 @@ async fn sign_in(dir: &Path) -> Result<String> {
     let mut url = Url::parse(&format!("{ORIGIN}/oauth/authorize")).expect("fixed HTTPS URL");
     url.query_pairs_mut().extend_pairs([
         ("client_id", CLIENT_ID), ("redirect_uri", CALLBACK), ("response_type", "code"),
-        ("scope", "identity game.matchmaking"), ("code_challenge", &challenge),
+        ("scope", "identity friends game.matchmaking"), ("code_challenge", &challenge),
         ("code_challenge_method", "S256"), ("state", &state),
     ]);
     oauth::open_browser(url.as_str()).map_err(|_| "browser")?;
@@ -114,7 +114,7 @@ pub async fn nextendo_login(state: State<'_, AppState>) -> Result<String> {
     sign_in(&state.data_dir.join("nextendo")).await
 }
 
-async fn verify(dir: &Path) -> Result<String> {
+async fn refreshed(dir: &Path) -> Result<tokens::Session> {
     let _lock = lock(dir)?;
     let mut session = saved(dir)?.ok_or("expired")?;
     let client = client()?;
@@ -128,12 +128,63 @@ async fn verify(dir: &Path) -> Result<String> {
         session.display_name.clone_from(&name);
         tokens::save(dir, &session).map_err(|_| "storage")?;
     }
-    Ok(name)
+    Ok(session)
 }
 
 #[tauri::command]
 pub async fn nextendo_verify(state: State<'_, AppState>) -> Result<String> {
-    verify(&state.data_dir.join("nextendo")).await
+    Ok(refreshed(&state.data_dir.join("nextendo")).await?.display_name)
+}
+
+// The development launcher explicitly names its prepared 12.0.0 installation at build time.
+// The webview cannot choose an executable, script, profile or command-line arguments.
+fn plaza_root() -> Option<&'static Path> {
+    let root = Path::new(option_env!("KALAMAR_NEXTENDO_TEST_ROOT")?);
+    (root.is_absolute() && ["Build/tools/python/python.exe", "Nextendo/testar_conta_no_jogo.py",
+        "Build/work/splatoon3-12.0.0/build/splat3.exe"].iter().all(|file| root.join(file).is_file())).then_some(root)
+}
+
+#[tauri::command]
+pub fn nextendo_plaza_available() -> bool { plaza_root().is_some() }
+
+#[tauri::command]
+pub async fn nextendo_plaza(state: State<'_, AppState>) -> Result<()> {
+    use crate::{launch::RunState, online};
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let root = plaza_root().ok_or("install")?;
+    let selected = || online::load(&state.data_dir).provider_id() == online::NEXTENDO;
+    if !selected() { return Err("provider"); }
+    if state.game.status().state == RunState::Running || state.game2.status().state == RunState::Running {
+        return Err("busy");
+    }
+    let dir = state.data_dir.join("nextendo");
+    let _game_lock = lock(&dir.join("play"))?;
+    let session = match refreshed(&dir).await {
+        Err("expired") => {
+            sign_in(&dir).await?;
+            saved(&dir)?.ok_or("expired")?
+        }
+        other => other?,
+    };
+    if !selected() { return Err("provider"); }
+    tauri::async_runtime::spawn_blocking(move || {
+        let log = fs::File::create(root.join("Build/work/splatoon3-12.0.0/launcher-plaza.log")).map_err(|_| "storage")?;
+        let mut command = Command::new(root.join("Build/tools/python/python.exe"));
+        command.args(["-E", "-s", "-B", "-u", "-X", "utf8"]).arg(root.join("Nextendo/testar_conta_no_jogo.py"))
+            .args(["--jogar", "--launcher"]).current_dir(root).stdin(Stdio::piped())
+            .stdout(Stdio::from(log.try_clone().map_err(|_| "storage")?)).stderr(Stdio::from(log));
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
+        }
+        let mut game = command.spawn().map_err(|_| "install")?;
+        let sent = game.stdin.take().ok_or("game")?.write_all(session.access_token.as_bytes());
+        let status = game.wait().map_err(|_| "game")?;
+        if sent.is_err() || !status.success() { return Err("game"); }
+        Ok(())
+    }).await.map_err(|_| "game")?
 }
 
 #[tauri::command]

@@ -77,14 +77,23 @@ pub const GAME_VERSION: &str = crate::installer::gamever::CURRENT.display;
 /// snapshot the game was compiled from (the first 12 hex digits of its identifier; `kit` for builds made by the
 /// pre-release installer, `unknown` when no record says) and the game version: the same text for every player with the
 /// same build, nothing of this computer. [`fingerprint`] (the size and modification time of the locally compiled
-/// executable) would tell one installation from every other and let servers link accounts: it is never sent.
+/// executable) would tell one installation from every other and let servers link accounts: it is never sent. A server
+/// may read the game version from the last token, `game/<X.Y.Z>` (protocol 1.1.15).
 pub fn build_label(runtime_commit: Option<&str>) -> String {
+    build_label_for(runtime_commit, GAME_VERSION)
+}
+
+/// [`build_label`] for a game of the version `game` (an installed game of another version than [`GAME_VERSION`],
+/// before its update: its folder's version, `installer::gamever::folder_version`). Anything but digits and dots is
+/// `unknown`.
+pub fn build_label_for(runtime_commit: Option<&str>, game: &str) -> String {
     let commit = match runtime_commit.map(str::trim) {
         Some("kit") => "kit".to_string(),
         Some(c) if (7..=64).contains(&c.len()) && c.bytes().all(|b| b.is_ascii_hexdigit()) => c[..12.min(c.len())].to_ascii_lowercase(),
         _ => "unknown".to_string(),
     };
-    format!("kalamar/{} runtime/{commit} game/{GAME_VERSION}", env!("CARGO_PKG_VERSION"))
+    let game = if (1..=16).contains(&game.len()) && game.bytes().all(|b| b.is_ascii_digit() || b == b'.') { game } else { "unknown" };
+    format!("kalamar/{} runtime/{commit} game/{game}", env!("CARGO_PKG_VERSION"))
 }
 
 /// The executable's size and modification time: the key of the local listing cache only, never sent anywhere.
@@ -405,6 +414,21 @@ pub fn game_body(build: &str, info: Option<&EngineInfo>, declare_rounds: bool) -
     body
 }
 
+/// `PUT /v1/me/game` for a game of another version than this launcher's, before its update: the 1.0 members with no
+/// mode and no stage (the launcher runs no match with it), and its own build (`game/<its version>`). The protocol has
+/// no call that withdraws a declaration; a new one replaces what the server holds (an earlier launcher's, made for that
+/// game when it was current), so this one says that the game takes part in nothing.
+pub fn outdated_body(build: &str) -> Value {
+    json!({
+        "contract": {"id": crate::proto::contract::CONTRACT_ID, "version": 1},
+        "build": build,
+        "modes": [],
+        "stages": [],
+        "can_select_stage": false,
+        "max_players": caps(None).max_players,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -521,6 +545,19 @@ mod tests {
     }
 
     #[test]
+    fn a_game_of_another_version_is_declared_as_running_nothing() {
+        let b = outdated_body(&build_label_for(Some("kit"), "11.3.0"));
+        assert_eq!((b["modes"].clone(), b["stages"].clone(), b["can_select_stage"].clone()), (json!([]), json!([]), json!(false)));
+        assert_eq!(b["contract"], json!({"id": crate::proto::contract::CONTRACT_ID, "version": 1}));
+        assert!(b["build"].as_str().unwrap().ends_with(" game/11.3.0"));
+        assert!(b["max_players"].as_u64().is_some_and(|n| n >= 1), "the protocol's required members are all there");
+        // nothing of what a game able to play declares: no contract 2, no engine, no launcher features, no relay times
+        for k in ["contracts", "engine", "options", "launcher"] {
+            assert!(b.get(k).is_none(), "{k}");
+        }
+    }
+
+    #[test]
     fn without_the_list_contract_1_as_before() {
         let c = caps(None);
         assert_eq!((c.contract_versions.clone(), c.modes.len(), c.listed), (vec![1], 5, false));
@@ -591,8 +628,15 @@ mod tests {
     #[test]
     fn the_declared_build_names_a_build_never_an_installation() {
         let v = env!("CARGO_PKG_VERSION");
-        assert_eq!(build_label(Some("4cb0304a1b2c3d4e5f60718293a4b5c6d7e8f901")), format!("kalamar/{v} runtime/4cb0304a1b2c game/11.3.0"));
-        assert_eq!(GAME_VERSION, "11.3.0", "the build label names the game version the launcher builds");
+        assert_eq!(build_label(Some("4cb0304a1b2c3d4e5f60718293a4b5c6d7e8f901")), format!("kalamar/{v} runtime/4cb0304a1b2c game/12.0.1"));
+        assert_eq!(GAME_VERSION, "12.0.1", "the build label names the game version the launcher builds");
+        // A server tells the game version by the last token of `build` (`game/X.Y.Z`): never an older version's.
+        assert_eq!(build_label(None).rsplit(' ').next(), Some("game/12.0.1"));
+        assert!(crate::installer::gamever::PREVIOUS.iter().all(|p| !build_label(Some("kit")).contains(p.display)));
+        // An installed game of another version (before its update) is named for what it is.
+        assert_eq!(build_label_for(Some("kit"), "11.3.0"), format!("kalamar/{v} runtime/kit game/11.3.0"));
+        assert_eq!(build_label_for(None, "11.3.0 extra"), format!("kalamar/{v} runtime/unknown game/unknown"));
+        assert_eq!(build_label_for(None, ""), format!("kalamar/{v} runtime/unknown game/unknown"));
         assert_eq!(build_label(Some("4CB0304")), format!("kalamar/{v} runtime/4cb0304 game/{GAME_VERSION}"));
         assert_eq!(build_label(Some("kit")), format!("kalamar/{v} runtime/kit game/{GAME_VERSION}"));
         for odd in [None, Some(""), Some("C:\\Users\\someone\\splat3.exe"), Some("exe-1a2b-6543210f"), Some("abc")] {

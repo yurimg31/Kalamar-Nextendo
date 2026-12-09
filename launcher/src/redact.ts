@@ -6,7 +6,7 @@ export function redactUser(text: string): string {
   return text.replace(/([A-Za-z]:[\\/]+Users[\\/]+)[^\\/\s"']+/gi, "$1<user>");
 }
 
-/** Hides match codes (`KLM1-...`), the relay room and match id given to the game, a room named in a log line, and any
+/** Hides match codes (`KLM3-...`, any format digit), the relay room and match id given to the game, a room named in a log line, and any
  *  relay room or match id of 20 to 32 symbols of the room alphabet (no 0, 1, I or O). */
 export function redactRooms(text: string): string {
   return text

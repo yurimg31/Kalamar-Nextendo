@@ -1,8 +1,10 @@
 // Splatoon 3: what the runtime knows of one game build (recomp/targets.py), one row per build: offsets in the game's
-// main module and the tag its RomFS names carry. What each offset is: scene_start.c (the boot choice, the scene states), auto_match.c (the
-// session search, the room screen, the room's net states, the rule names), mouse_native.c (the gyro tuning switch) and
+// main module, the offsets of the game's structures that moved between builds, and the tag its RomFS names carry. What
+// each offset is: scene_start.c (the boot choice, the scene states), auto_match.c (the session search, the room screen,
+// the room's net states, the rule names, the match's record), mouse_native.c (the gyro tuning switch) and
 // input_first.c (the gyro processor).
-// A new build's row is carried from a known one with tools/port_offsets.py, which matches the two builds' code.
+// A new build's row is carried from a known one with tools/port_offsets.py, which matches the two builds' code; a
+// structure offset is read from the code that uses it in each build (the readers and writers the comments name).
 #ifndef SPLAT3_ADDR_H
 #define SPLAT3_ADDR_H
 
@@ -16,7 +18,6 @@ typedef struct {
     uint64_t boot_plaza_call;          // bl request_scene ("Plaza") in the boot choice
     uint64_t boot_playermake_call;     // bl request_scene ("PlayerMake") in the boot choice
     uint64_t scene_states;             // data: the scene states' holder
-    uint32_t plaza_state_slot;         // offset of the plaza entry in the next scene's state table
     // auto_match.c
     uint64_t pia_browse_done;          // BrowseSessionJob::CompleteProcess
     uint64_t net_browse;               // the game's network system: browse
@@ -43,6 +44,17 @@ typedef struct {
     uint64_t lobby_menu;               // the lobby menu's frame update (x0 the menu)
     uint64_t create_dialog;            // the session creation dialog's frame update
     uint64_t join_dialog;              // the dialog of a listed session (join)'s frame update
+    int32_t lobby_creating;            // the lobby sequence's state (u32 +0x30) while it creates a session
+    int32_t lobby_joining;             // the same while it joins one
+    // Structures whose layout changed between builds (0: unknown for the build; what needs it stays off)
+    uint64_t plaza_state;              // scene states (scene_start.c scene_state): the plaza's state
+    uint64_t lobby_state;              // scene states: the local lobby's state ({+0x30 IsLan}, the record at +0x40)
+    uint64_t lobby_abandoned;          // the local lobby's state: IsLastVersusAbandoned (u8)
+    uint64_t save_rule;                // the save data object: -> {+4 rule}
+    uint64_t rec_my_index;             // the match's record: MyPersonalIndex (s32), its last field
+    uint64_t person_size;              // the match's record: the bytes of one player's entry
+    uint64_t person_result;            // a player's entry: its Result (KillNum +0x70 ... IsDisconnectedPlayer +0x84)
+    uint64_t person_index;             // a player's entry: PlayerIndex (s32)
 } Splat3Addr;
 
 // The running target's row, or NULL when the target is not a Splatoon 3 build with a row.

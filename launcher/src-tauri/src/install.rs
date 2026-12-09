@@ -27,6 +27,17 @@ pub fn ini_path(root: &Path) -> PathBuf {
     let (new, old) = (build.join("kalamar.ini"), build.join("totk.ini"));
     if !new.exists() && old.exists() { old } else { new }
 }
+/// The launcher moves from the game in `from` to the one in `to` (a new install, or the game update to another
+/// version): the runtime's settings file comes along, under its own name, when `to` has none (what the player set in
+/// `to` already stays). Returns whether it was copied.
+pub fn carry_settings(from: &Path, to: &Path) -> bool {
+    let (src, dst) = (ini_path(from), ini_path(to));
+    if !src.is_file() || dst.exists() {
+        return false;
+    }
+    let _ = std::fs::create_dir_all(to.join("build"));
+    std::fs::copy(&src, to.join("build").join(src.file_name().unwrap_or_default())).is_ok()
+}
 pub fn userdata_dir(root: &Path) -> PathBuf {
     root.join("userdata")
 }

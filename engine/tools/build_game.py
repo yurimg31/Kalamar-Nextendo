@@ -89,10 +89,13 @@ UCRT = Path(r'C:\msys64\ucrt64\bin')
 EXE = 'totk.exe' if WIN else 'totk'   # the target's executable name (recomp/targets.py exe): main() sets it
 
 
-def on_path(name):
-    """name on PATH, else a path that does not exist (the tool check below names it)."""
-    found = shutil.which(name)
-    return Path(found) if found else Path('/usr/bin') / name
+def on_path(name, *alternatives):
+    """First available tool on PATH, else the primary name for the missing-tool diagnostic."""
+    for candidate in (name, *alternatives):
+        found = shutil.which(candidate)
+        if found:
+            return Path(found)
+    return Path('/usr/bin') / name
 
 
 CLANG = UCRT / 'clang.exe' if WIN else on_path('clang')
@@ -205,7 +208,7 @@ DEFAULT_DEPS = ROOT / 'toolchain' / 'deps-mingw'
 # functions sit on it). mouse_direct.c also registers host callbacks relative to that version's patch page.
 INSTALL_SIDE = {'romfs.c', 'patches.c', 'ov_zstd.c', 'mouse_direct.c'}
 LIB_NAME = 'libtotkrt.a'
-AR = UCRT / 'llvm-ar.exe' if WIN else on_path('llvm-ar')
+AR = UCRT / 'llvm-ar.exe' if WIN else on_path('llvm-ar', 'ar')
 WINDRES = UCRT / 'windres.exe'   # runtime/totk.rc: the manifest of totk.exe
 TOOLCHAIN_BIN = None   # llvm-mingw bin directory, set by main() for --toolchain
 DEPS = None            # the deps directory of an llvm-mingw build

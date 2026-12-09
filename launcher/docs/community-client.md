@@ -24,9 +24,8 @@ refused; read from a local file, nothing fetched; nothing saved before the playe
 `port` and `ca_pem` keys of earlier cards are accepted and ignored. The game never resolves names: at each match launch
 the launcher resolves the relay's host name with the system resolver (`servers::SystemResolver`), passes the IPv4 to
 the game, and keeps the last good address for display only; a failed lookup says which name failed and why.
-Match codes made for a named relay are version 2 (`KLM2-…`): the host name travels in the code with the address the
-host saw as a fallback; each guest's launcher resolves the name itself. Relays given as IPv4 keep version 1 codes,
-unchanged. A `match_server` left in `config.json` by a pre-release launcher becomes a server entry at start-up, once; the
+Match codes made for a named relay are format 4 (`KLM4-…`): the host name travels in the code with the address the
+host saw as a fallback; each guest's launcher resolves the name itself. Relays given as IPv4 get format 3 codes. A `match_server` left in `config.json` by a pre-release launcher becomes a server entry at start-up, once; the
 setting itself is left as it was.
 
 ## Community protocol client (Kalamar protocol 1.1)
@@ -120,7 +119,7 @@ the server's data as given, so a server can invent its own tournaments, leagues,
   match starts and that what is not saved in it is lost. The second player's game is not touched, and neither is a
   game this launcher did not start.
 - **Engine capabilities and contract 2.** `PUT /v1/me/game` is sent after each login and each new stream. Its `build`
-  is `kalamar/<launcher version> runtime/<engine snapshot, 12 digits> game/11.3.0`, the same for every player of the
+  is `kalamar/<launcher version> runtime/<engine snapshot, 12 digits> game/12.0.1`, the same for every player of the
   same build (`proto::engine::build_label`). Its content comes from the engine itself: `splat3.exe --list-match-options` (the engine's JSON list, no window, no game started)
   runs once per executable (size and date), only when a server needs it, never at start-up, and is cached in
   `<data>\engine\match-options.json`. The list is relayed verbatim (`options`), with `contracts` (1 and 2 when the
@@ -215,8 +214,14 @@ the server's data as given, so a server can invent its own tournaments, leagues,
 
 ## Private match
 
-Create: the launcher makes a code `KLM1-XXXXX-...` (`KLM2-` when the relay is a host name, see above; both are accepted) (version, relay IPv4:port, 24-symbol room, host nickname, players
-2-8, mode, round, CRC-16; base32 without 0/1/O/I; `matchcode.rs`), the host shares it and presses Start. Join: paste the
+Create: the launcher makes a code `KLM3-XXXXX-...` (`KLM4-` when the relay is a host name, see above; both are accepted) (format, game version, relay IPv4:port, 24-symbol room, host nickname, players
+2-8, mode, round, CRC-16; base32 without 0/1/O/I; `matchcode.rs`), the host shares it and presses Start. The players of a
+match need the same game version: a code made for another game version than the launcher's is refused with that
+version, and the `KLM1-` and `KLM2-` codes of Kalamar 0.3.11 and older (made for 11.3.0 or before, without the game
+version) are refused as an older Kalamar's, asking both players to update (those launchers refuse `KLM3-` and `KLM4-` as
+"another version of the launcher"). A game folder of another version than the launcher's (before its game update)
+neither creates nor starts a private match, nor a `lan` start: the page shows the community's "update the game"
+notice (`commands::current_game_only`). Join: paste the
 code, check the summary, Join. The game is started with the variables of `automatch.rs` (one table, overridable by
 `match-vars.json` in the data directory); the "Connecting" screen follows the status file (`KLM_MATCH_STATUS`) or,
 without it, the `automatch:` lines of the run log; at the end the result JSON gives the result screen. "Play again"

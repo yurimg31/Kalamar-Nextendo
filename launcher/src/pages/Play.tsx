@@ -13,7 +13,8 @@ import { refusalText } from "../refusal";
 import { IconAlert, IconFriends, IconInstall, IconJoin, IconPlay, IconRelay, IconStop, Mark } from "../icons";
 import { Problem, openLogs } from "../ui";
 import { OfflineExtras, OtherServers, SoloCard, useOnline } from "./play/Online";
-import { NEXTENDO_PROVIDER } from "../api";
+import { NEXTENDO_PROVIDER, nextendoApi } from "../api";
+import { ServerSwitch } from "../servers/ServerMenu";
 import { populationText } from "../community/population";
 
 // "Game update available" (the wizard's texts stay out of this page's chunk), and the advanced tools.
@@ -43,11 +44,35 @@ export function Drips() {
 
 type Pending = { mode: ModeId; kind: string; fields: string[]; detail: string };
 
+let plazaRun: Promise<void> | null = null;
+
 export default function Play() {
   const { t, lang } = useI18n();
   const app = useApp();
   const { game, status, go, config, player, setConfig, fail, cliPlay, clearCliPlay, toast, advanced, installing, info, install } = app;
   const online = useOnline();
+  const [plazaInstalled, setPlazaInstalled] = useState(false);
+  const [plazaBusy, setPlazaBusy] = useState(!!plazaRun);
+  const nextendoPlay = plazaInstalled && app.servers?.features.provider_id === NEXTENDO_PROVIDER;
+  useEffect(() => {
+    let active = true;
+    void nextendoApi.plazaAvailable().then(value => { if (active) setPlazaInstalled(value); }).catch(fail);
+    if (plazaRun) void plazaRun.finally(() => { if (active) setPlazaBusy(false); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  function launchPlaza() {
+    if (plazaRun) return;
+    setPlazaBusy(true);
+    plazaRun = nextendoApi.plaza().catch(error => {
+      const key = toAppError(error).message;
+      const message = key === "game" || key === "install" ? t("nx.gameError")
+        : key === "busy" ? t("nx.error.busy") : key === "provider" ? t("set.nav.servers")
+        : key === "expired" ? t("nx.error.expired") : key === "refused" ? t("nx.error.refused")
+        : key === "timeout" ? t("nx.error.timeout") : key === "port" ? t("nx.error.port")
+        : key === "browser" ? t("nx.error.browser") : key === "storage" ? t("nx.error.storage") : t("nx.error.network");
+      toast({ kind: "error", text: message });
+    }).finally(() => { plazaRun = null; setPlazaBusy(false); });
+  }
   const [pre, setPre] = useState<Preflight | null>(null);
   const [report, setReport] = useState<LaunchReport | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -136,6 +161,11 @@ export default function Play() {
     const pct = Math.floor(installing * 100);
     line = online ? (installing > 0 ? t("play.on.installing", { pct }) : t("play.on.installing0")) : installing > 0 ? t("play.hero.installing", { pct }) : t("play.hero.installing0");
     actions = <button type="button" className="btn btn-big" onClick={() => go("setup")}><IconInstall /> {t("play.install.follow")}</button>;
+  } else if (nextendoPlay && !live) {
+    title = "Nextendo";
+    line = t(plazaBusy ? "nx.playing" : "nx.plazaHint");
+    actions = <button type="button" ref={quickRef} className="btn btn-big btn-play" disabled={plazaBusy}
+      onClick={launchPlaza}><IconPlay /> {t("nx.openPlaza")}</button>;
   } else if (updating && !live) {
     tone = "busy";
     title = online ? online.server.name : t("play.hero.updating.title");
@@ -232,7 +262,7 @@ export default function Play() {
         </div>
         <div className="hero-copy">
           <div className="eyebrow hero-eyebrow">
-            {online ? <>{online.service ? <IconFriends /> : <IconRelay />} {t("play.on.eyebrow")}</> : name ? t("play.hello", { name }) : t("play.hello.anon")}
+            {nextendoPlay ? <ServerSwitch name="Nextendo" /> : online ? <>{online.service ? <IconFriends /> : <IconRelay />} {t("play.on.eyebrow")}</> : name ? t("play.hello", { name }) : t("play.hello.anon")}
           </div>
           <h1 className="display hero-title">{title}</h1>
           {online?.description && <p className="hero-desc">{online.description}</p>}
@@ -285,7 +315,9 @@ export default function Play() {
         <p className="play-warn" role="status"><IconAlert /> <span className="grow">{warn}</span> <button className="link" onClick={() => go("profile")}>{t("play.warn.fix")}</button></p>
       )}
 
-      {online ? (
+      {nextendoPlay ? (
+        <SoloCard disabled={!ready || live || plazaBusy || installing !== null} modeOff={(id) => !modeOn(id)} onLaunch={solo} />
+      ) : online ? (
         <>
           <OtherServers online={online} />
           <SoloCard disabled={!ready || live || (installing !== null && !updating) || !!install?.replacing} modeOff={(id) => !modeOn(id)} onLaunch={solo} />

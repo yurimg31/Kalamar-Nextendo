@@ -8,7 +8,7 @@
 //! <I>\src\                        the runtime source shipped with the launcher (+ kit-tools\)
 //! <I>\tools\                      Python, llvm-mingw, Ninja, the libraries, hactool (`portable`, `prebuilt`)
 //! <I>\work\xlate\totk_xlate.exe   the shader translator (shipped with the launcher)
-//! <I>\work\splatoon3-11.3.0\      the game root the launcher uses: exefs\, romfs\, build\splat3.exe, userdata\
+//! <I>\work\splatoon3-12.0.1\      the game root the launcher uses: exefs\, romfs\, build\splat3.exe, userdata\
 //! ```
 //!
 //! A first install puts nothing outside that folder: no system tool, no administrator prompt, no winget. Installs made
@@ -161,8 +161,9 @@ impl Layout {
     pub fn game(&self) -> PathBuf {
         self.work().join(GAME_DIR)
     }
-    /// The game folder of the version before this one (`gamever::PREVIOUS`), when the install still has it.
-    pub fn previous_game(&self) -> Option<PathBuf> {
+    /// The game folder of a version before this one (`gamever::PREVIOUS`) that the install still has, with its
+    /// version (the one the player's data is taken from when there are several: `gamever::previous_game`).
+    pub fn previous_game(&self) -> Option<(&'static gamever::PreviousVersion, PathBuf)> {
         gamever::previous_game(&self.root)
     }
     pub fn logs(&self) -> PathBuf {
@@ -335,7 +336,7 @@ pub struct StateFile {
     pub schema: u32,
     pub tool: String,
     /// The engine target (`TARGET`) the game steps of this state were done for; empty in a state written before the
-    /// game version was recorded (those installs are for the previous version: `gamever::PREVIOUS`).
+    /// game version was recorded (those installs are for 11.2.0, the oldest of `gamever::PREVIOUS`).
     pub target: String,
     pub created: u64,
     pub updated: u64,
@@ -1947,6 +1948,15 @@ mod tests {
     }
 
     #[test]
+    fn the_bundled_engine_has_the_target_this_launcher_builds() {
+        // The extraction step checks `main` against this entry: without it every install stops at `target_missing`.
+        let files = bundle::read_archive(bundle::embedded().0).unwrap();
+        let targets = files.iter().find(|(p, _)| p == "recomp/targets.py").map(|(_, d)| String::from_utf8_lossy(d).into_owned()).expect("recomp/targets.py in the bundle");
+        assert!(expected_main_sha(&targets, TARGET).is_some(), "the bundled engine has no {TARGET}");
+        assert!(targets.contains(&format!("display_version='{}'", gamever::CURRENT.display)));
+    }
+
+    #[test]
     fn version_hash_comes_from_targets_py() {
         let text = format!("TARGETS = {{\n  'other': {{'main': 'aa'}},\n  '{TARGET}': {{\n    'game': 'Splatoon 3',\n    'main':  'E20596A523990DD8B31DC452C7D9BAA89B409927EC10ED9B956806774521629C', }}}}");
         assert_eq!(expected_main_sha(&text, TARGET).unwrap(), "e20596a523990dd8b31dc452c7d9baa89b409927ec10ed9b956806774521629c");
@@ -1964,8 +1974,8 @@ mod tests {
     #[test]
     fn layout_matches_the_kit() {
         let l = Layout::new(r"C:\I");
-        assert_eq!(l.game(), Path::new(r"C:\I\work\splatoon3-11.3.0"));
-        assert_eq!(l.game_exe(), Path::new(r"C:\I\work\splatoon3-11.3.0\build\splat3.exe"));
+        assert_eq!(l.game(), Path::new(r"C:\I\work\splatoon3-12.0.1"));
+        assert_eq!(l.game_exe(), Path::new(r"C:\I\work\splatoon3-12.0.1\build\splat3.exe"));
         assert_eq!(l.xlate_exe(), Path::new(r"C:\I\work\xlate\totk_xlate.exe"));
         // the launcher's own rule for the translator finds the wizard's
         assert_eq!(crate::install::translator_path(&l.game(), None), l.xlate_exe());
@@ -2136,19 +2146,19 @@ mod tests {
             let mut g = inst.lock();
             g.snap.active = true;
             g.snap.install_dir = Some(r"C:\K".into());
-            g.snap.game_root = Some(r"C:\K\work\splatoon3-11.3.0".into());
+            g.snap.game_root = Some(r"C:\K\work\splatoon3-12.0.1".into());
         }
-        assert_eq!(inst.target_root(), Some(PathBuf::from(r"C:\K\work\splatoon3-11.3.0")));
+        assert_eq!(inst.target_root(), Some(PathBuf::from(r"C:\K\work\splatoon3-12.0.1")));
         assert!(inst.game_data_root().is_none(), "not before the merge is complete");
         inst.lock().snap.game_data = true;
-        assert_eq!(inst.game_data_root(), Some(PathBuf::from(r"C:\K\work\splatoon3-11.3.0")));
+        assert_eq!(inst.game_data_root(), Some(PathBuf::from(r"C:\K\work\splatoon3-12.0.1")));
         // a launch of that game waits only while its executable is being replaced
-        assert!(!inst.replacing(Path::new(r"C:\K\work\splatoon3-11.3.0")));
+        assert!(!inst.replacing(Path::new(r"C:\K\work\splatoon3-12.0.1")));
         inst.lock().snap.replacing = true;
-        assert!(inst.replacing(Path::new(r"c:\k\work\splatoon3-11.3.0\")));
-        assert!(!inst.replacing(Path::new(r"C:\Other\work\splatoon3-11.3.0")));
+        assert!(inst.replacing(Path::new(r"c:\k\work\splatoon3-12.0.1\")));
+        assert!(!inst.replacing(Path::new(r"C:\Other\work\splatoon3-12.0.1")));
         inst.lock().snap.active = false;
-        assert!(!inst.replacing(Path::new(r"C:\K\work\splatoon3-11.3.0")));
+        assert!(!inst.replacing(Path::new(r"C:\K\work\splatoon3-12.0.1")));
     }
 
     #[test]

@@ -93,7 +93,7 @@ export const STAGE_IDS = STAGE_NAMES.map(([s]) => s);
 /** `gamedata_stages`: the made-up stages, or (`none`) what the launcher gets without game data. */
 export function stagesView(none: boolean): StagesView {
   return none
-    ? { stages: [], origin: "neutral", reason: "no romfs.bin and index.json found under D:\\Games\\Kalamar\\work\\splatoon3-11.3.0", sizes: [480, 160] }
+    ? { stages: [], origin: "neutral", reason: "no romfs.bin and index.json found under D:\\Games\\Kalamar\\work\\splatoon3-12.0.1", sizes: [480, 160] }
     : { stages: STAGES, origin: "game", reason: null, sizes: [480, 160] };
 }
 
