@@ -217,6 +217,8 @@ void scene_fn_hit(uint64_t addr, uint64_t lr, uint64_t x0) {
         // back to the plaza after a network error (main+0x3b06890): the plaza then starts in free play. Measured: 0 and
         // 1 show the title, 6 does not.
         uint64_t pz = scene_state(s3->plaza_state);
+        // The 12.0.1 boot choice writes the entry mode through x21 before calling request_scene.
+        if (!strcmp(s3->target, "splatoon3-v1201") && pz != c->x[21]) pz = 0;
         if (!pz) {
             rt_log("start scene: the plaza's state was not found; the title screen stays");
         } else {

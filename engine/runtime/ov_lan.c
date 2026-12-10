@@ -110,17 +110,6 @@ static void ov_recv(Cpu *c) {   // ssize_t Recv(int, void *, size_t, int)
     ret_int(c, lan_recvfrom((int)arg_x(c, 0), arg_p(c, 1), arg_x(c, 2), (int)arg_x(c, 3), &ip, &port, &trunc, &err), err);
 }
 
-typedef struct { uint64_t base, len; } GuestIov;
-typedef struct {
-    uint64_t name;
-    uint32_t namelen, pad0;
-    uint64_t iov;
-    int32_t iovlen, pad1;
-    uint64_t control;
-    uint32_t controllen;
-    int32_t flags;
-} GuestMsg;
-_Static_assert(sizeof(GuestMsg) == 48 && sizeof(GuestIov) == 16, "FreeBSD aarch64 msghdr");
 
 // ssize_t SendMsg(int, const msghdr *, int): the iovecs gathered into one datagram
 static void ov_sendmsg(Cpu *c) {
