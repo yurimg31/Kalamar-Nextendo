@@ -1,4 +1,4 @@
-"""Teste local da conta Nextendo no motor experimental 12.0.0."""
+"""Teste local da conta Nextendo no motor do Kalamar-Nextendo."""
 import base64
 import argparse
 from contextlib import ExitStack
@@ -22,6 +22,7 @@ from check_npln_build import check_build
 from login import KALAMAR_CLIENT_ID, LoginError, api_json, player_access
 
 HERE = Path(__file__).resolve().parent
+GAME_VERSION = json.loads((HERE / "game-version.json").read_text())["version"]
 # These paths are written by setup after validating the selected installation.
 RECEIPT = HERE.parent / "installation.json"
 SETUP = json.loads(RECEIPT.read_text(encoding="utf-8-sig")) if RECEIPT.is_file() else {}
@@ -186,7 +187,7 @@ def main():
 def play_session(args):
     if args.jogar or args.capturar_tela:
         args.rede_do_jogo = True
-    if not check_build(DATA, HERE.parent / "engine"):
+    if not check_build(DATA, HERE.parent / "engine", expected_version=GAME_VERSION):
         raise LoginError("Esta versão de jogo não está habilitada no catálogo.")
     scope = "identity friends game.matchmaking" if args.jogar else "identity game.matchmaking"
     if args.launcher:
@@ -205,7 +206,7 @@ def play_session(args):
         except LoginError as exc:
             print(f"Lista de amigos indisponível nesta execução. {exc}", flush=True)
     del access
-    frame = account_frame(grant, "12.0.0", int(time.time()), (PROFILE / "account.uid").read_bytes())
+    frame = account_frame(grant, GAME_VERSION, int(time.time()), (PROFILE / "account.uid").read_bytes())
     run_game(frame, network=config if args.rede_do_jogo else None, clock_sample=clock_sample,
              interactive=args.jogar, screenshot=args.capturar_tela, friends=friends)
     if args.testar_login_npln:

@@ -10,8 +10,10 @@ import subprocess
 import sys
 import tempfile
 
-TARGET = "splatoon3-v1200"
-ROMFS = "31408078312b3f9d857eae0f242254a94fc24dd89e15902f32970ba598841f7a"
+GAME = json.loads((Path(__file__).resolve().parent / "bridge/game-version.json").read_text())
+VERSION = GAME["version"]
+TARGET = GAME["target"]
+ROMFS = GAME["romfs_sha256"]
 
 
 def write_json(path, value):
@@ -30,17 +32,17 @@ def prepare(package, kalamar, base=None, update=None, keys=None):
     private = kalamar / "nextendo-community"
     work = private / rev
     work.mkdir(parents=True, exist_ok=True)
-    data = private / "game-12.0.0"
+    data = private / f"game-{VERSION}"
     profile = private / "profile"
-    available = kalamar / "work/splatoon3-12.0.0"
+    available = kalamar / f"work/splatoon3-{VERSION}"
     registry = runpy.run_path(str(engine / "recomp/targets.py"))
     target = registry["get"](TARGET)
 
     def check_code(folder):
         if not all((folder / name).is_file() for name in ("main", "sdk", "rtld", "main.npdm")):
-            raise ValueError("Incomplete ExeFS for Splatoon 3 12.0.0")
+            raise ValueError(f"Incomplete ExeFS for Splatoon 3 {VERSION}")
         if registry["check_exefs"](target, folder):
-            raise ValueError("Select the Splatoon 3 12.0.0 update for Nextendo")
+            raise ValueError(f"Select the Splatoon 3 {VERSION} update for Nextendo")
 
     if not data.is_dir():
         with tempfile.TemporaryDirectory(dir=private) as temp:
@@ -52,7 +54,7 @@ def prepare(package, kalamar, base=None, update=None, keys=None):
                 shutil.copytree(available / "romfs", staging / "romfs")
             else:
                 if not all(p and p.is_file() for p in (base, update, keys)):
-                    raise ValueError("Select your base game, update 12.0.0 and keys")
+                    raise ValueError(f"Select your base game, update {VERSION} and keys")
                 vendor = engine / "tools/vendor/macnativegames"
                 execute([package / "kit/s3_extract.py", update, keys, staging / "exefs", vendor])
                 check_code(staging / "exefs")
@@ -60,7 +62,7 @@ def prepare(package, kalamar, base=None, update=None, keys=None):
                          staging / "romfs", vendor, "--in-place"])
             with (staging / "romfs/romfs.bin").open("rb") as image:
                 if hashlib.file_digest(image, "sha256").hexdigest() != ROMFS:
-                    raise ValueError("The installed RomFS does not match Splatoon 3 12.0.0")
+                    raise ValueError(f"The installed RomFS does not match Splatoon 3 {VERSION}")
             index = json.loads((staging / "romfs/index.json").read_text())
             if index.get("romfs_sha256") != ROMFS or not index.get("files"):
                 raise ValueError("Invalid RomFS index")
@@ -78,7 +80,9 @@ def prepare(package, kalamar, base=None, update=None, keys=None):
     if not (work / "ready.json").is_file() or not (work / "build/splat3.exe").is_file():
         gen = work / "lift"
         existing = available / "lift"
-        if (existing / "target.json").is_file() and json.loads((existing / "target.json").read_text()).get("target") == TARGET and all((existing / m).is_dir() for m in target.modules):
+        if ((existing / "target.json").is_file()
+                and all((existing / m / "manifest.json").is_file() for m in target.modules)
+                and json.loads((existing / "target.json").read_text()).get("target") == TARGET):
             gen = existing
         else:
             execute([engine / "recomp/gen.py", "--target", TARGET, "--exefs", data / "exefs", "--out", gen,

@@ -6,7 +6,7 @@ export const app: AppDict = {
   "nx.openPlaza": "Abrir la plaza de Nextendo",
   "nx.plazaHint": "Empieza en la plaza. Ve al vestíbulo del juego para unirte a tus amigos o crear un combate privado.",
   "nx.playing": "Sesión de Nextendo en curso. Vuelve a la ventana del juego.",
-  "nx.gameError": "No se pudo iniciar el juego con Nextendo. Comprueba la instalación 12.0.0 e inténtalo de nuevo.",
+  "nx.gameError": "No se pudo iniciar el juego con Nextendo. Comprueba la instalación 12.0.1 e inténtalo de nuevo.",
   "set.hint.nextendo": "Vincula tu cuenta de Nextendo a este lanzador. El inicio de sesión se abre en tu navegador.",
   "nx.linked": "Cuenta vinculada: {name}",
   "nx.login": "Iniciar sesión con Nextendo",

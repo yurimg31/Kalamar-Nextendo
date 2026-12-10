@@ -104,12 +104,14 @@ def check_patches(work, engine, target):
         print(f"Correção assinada v{patch['patch_version']}: {count} verificações do módulo original aprovadas.")
 
 
-def check_build(work, engine=DEFAULT_ENGINE, *, patches=False):
+def check_build(work, engine=DEFAULT_ENGINE, *, patches=False, expected_version=None):
     targets = runpy.run_path(str(engine / "recomp/targets.py"))
     target_name = json.loads((work / "lift/target.json").read_text())["target"]
     target = targets["get"](target_name)
     if target.family != "splatoon3":
         raise ValueError("a instalação selecionada não é de Splatoon 3")
+    if expected_version is not None and target.display_version != expected_version:
+        raise ValueError(f"esta edição requer Splatoon 3 {expected_version}")
     if targets["check_exefs"](target, work / "exefs"):
         raise ValueError("os arquivos locais não correspondem ao alvo da recompilação")
     catalog = read_catalog()

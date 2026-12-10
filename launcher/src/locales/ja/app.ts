@@ -6,7 +6,7 @@ export const app: AppDict = {
   "nx.openPlaza": "Nextendoの広場を開く",
   "nx.plazaHint": "広場からスタートします。ゲーム内でロビーに入り、フレンドに合流したり、プライベートマッチを作成したりできます。",
   "nx.playing": "Nextendoを利用中です。ゲームのウィンドウに戻ってください。",
-  "nx.gameError": "Nextendoでゲームを実行できませんでした。バージョン12.0.0のインストールを確認してください。",
+  "nx.gameError": "Nextendoでゲームを実行できませんでした。バージョン12.0.1のインストールを確認してください。",
   "set.hint.nextendo": "Nextendo アカウントをこのランチャーに連携します。ログイン画面はブラウザーで開きます。",
   "nx.linked": "連携中のアカウント：{name}",
   "nx.login": "Nextendo でログイン",

@@ -6,8 +6,10 @@ This community edition lets you visit the Splatoon 3 plaza, open the in-game lob
 
 1. Baixe **Kalamar-Nextendo-Windows-x64.zip** na [página de versões](https://github.com/yurimg31/Kalamar-Nextendo/releases), extraia o ZIP em uma pasta e abra **Install.cmd**.
 2. Selecione a instalação do jogo preparada pelo Kalamar. Ela contém as pastas **tools** e **work**. O instalador reaproveita as ferramentas locais. Reserve espaço para uma cópia da versão online e para a compilação.
-3. Se o Kalamar já tiver os dados extraídos da versão **12.0.0**, o instalador os reutiliza. Se você só tiver outra versão, selecione seus arquivos do jogo base, da atualização **12.0.0** e das chaves quando solicitado. A primeira instalação prepara o motor localmente e pode levar vários minutos.
+3. Se o Kalamar já tiver os dados extraídos da versão **12.0.1**, o instalador os reutiliza. Se você só tiver outra versão, selecione seus arquivos do jogo base, da atualização **12.0.1** e das chaves quando solicitado. A primeira instalação prepara o motor localmente e pode levar vários minutos.
 4. Abra **Kalamar-Nextendo** pelo atalho na área de trabalho. Na aba **Play**, escolha **Open Nextendo Plaza** e autorize sua conta no navegador. Entre no lobby dentro do jogo. Na primeira execução, o jogo pode pedir a criação do personagem e o tutorial.
+
+Quem já usa a edição 0.1.0 pode aguardar a verificação do atalho ou executar o novo **Install.cmd** agora. Selecione a mesma instalação do Kalamar para continuar com o personagem e o perfil anteriores. A edição 0.1.1 prepara os arquivos 12.0.1 em uma pasta separada antes de trocar a versão do atalho.
 
 ## Updates
 

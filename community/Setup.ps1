@@ -51,12 +51,15 @@ try {
             Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $stage -Recurse
         }
     } else { $stage = $dest }
+    $gameRelease = Get-Content -LiteralPath (Join-Path $stage 'bridge/game-version.json') -Raw | ConvertFrom-Json
+    $gameVersion = $gameRelease.version
     $prepareArgs = @('-E','-s','-B','-u', (Join-Path $stage 'prepare.py'), $Kalamar)
-    if (!(Test-Path (Join-Path $Kalamar 'work/splatoon3-12.0.0/exefs/main')) -and !(Test-Path (Join-Path $Kalamar 'nextendo-community/game-12.0.0/exefs/main'))) {
+    if (!(Test-Path (Join-Path $Kalamar "work/splatoon3-$gameVersion/exefs/main")) -and !(Test-Path (Join-Path $Kalamar "nextendo-community/game-$gameVersion/exefs/main"))) {
         $manifest = Join-Path $Kalamar 'kalamar-install.json'
         $install = if (Test-Path -LiteralPath $manifest) { Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json }
         $prepareArgs += '--base', (Select-File 'Select your Splatoon 3 base game' 'NSP|*.nsp' $install.base_nsp)
-        $prepareArgs += '--update', (Select-File 'Select your Splatoon 3 12.0.0 update' 'NSP|*.nsp' $null)
+        $savedUpdate = if ($install.target -eq $gameRelease.target) { $install.update_nsp }
+        $prepareArgs += '--update', (Select-File "Select your Splatoon 3 $gameVersion update" 'NSP|*.nsp' $savedUpdate)
         $prepareArgs += '--keys', (Select-File 'Select your keys file' 'Keys|*.keys|All files|*.*' $install.prod_keys)
     }
     Write-Host 'Preparing your local game. The first installation may take several minutes.'

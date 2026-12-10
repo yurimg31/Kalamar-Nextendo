@@ -33,7 +33,7 @@ class GameAccountTest(unittest.TestCase):
             profile = Path(folder) / "qa-profile"
             profile.mkdir()
             (profile / "account.uid").write_bytes(bytes(16))
-            with (patch.object(game, "PROFILE", profile), patch.object(game, "check_build", return_value=True),
+            with (patch.object(game, "PROFILE", profile), patch.object(game, "check_build", return_value=True) as catalog,
                   patch.object(game.sys, "stdin") as pipe, patch.object(game, "player_access") as oauth,
                   patch.object(game, "api_json") as request, patch.object(game, "run_game") as run):
                 pipe.buffer = BytesIO(b"test-session")
@@ -41,6 +41,9 @@ class GameAccountTest(unittest.TestCase):
                 request.side_effect = [(grant, 42), {"config": "test"}, {"friends": []}]
                 game.play_session(args)
                 oauth.assert_not_called()
+                catalog.assert_called_once_with(game.DATA, game.HERE.parent / "engine", expected_version="12.0.1")
+                payload = run.call_args.args[0][24:].split(b".")[1]
+                self.assertEqual(json.loads(base64.urlsafe_b64decode(payload + b"==="))["tv"], "12.0.1")
                 self.assertEqual([call.kwargs["bearer"] for call in request.call_args_list], ["test-session"] * 3)
                 self.assertEqual([call.args[0] for call in request.call_args_list],
                                  ["/api/nex-token", "/api/developers/network-config", "/api/friends"])
@@ -59,7 +62,7 @@ class GameAccountTest(unittest.TestCase):
 
     def test_handoff_preserves_the_providers_proof_and_lifetime(self):
         grant = {"pid": 17, "nex_token": "nx2.local-test", "expires_in": 32}
-        frame = account_frame(grant, "12.0.0", 100, bytes(range(16)))
+        frame = account_frame(grant, "12.0.1", 100, bytes(range(16)))
         magic, pid, expiry, size = struct.unpack("<4sQQI", frame[:24])
         self.assertEqual((magic, pid, expiry, size), (b"KNA1", 17, 132, len(frame) - 24))
         header, payload, signature = frame[24:].split(b".")
@@ -67,9 +70,9 @@ class GameAccountTest(unittest.TestCase):
             return json.loads(base64.urlsafe_b64decode(s + b"==="))
         self.assertEqual(decode(header), {"alg": "RS256", "typ": "id_token"})
         self.assertEqual(decode(payload)["nnex"], grant["nex_token"])
-        self.assertEqual(decode(payload)["tv"], "12.0.0")
+        self.assertEqual(decode(payload)["tv"], "12.0.1")
         self.assertEqual(decode(payload)["exp"], expiry)
-        later = account_frame(grant, "12.0.0", 102, bytes(range(16)))[24:].split(b".")[1]
+        later = account_frame(grant, "12.0.1", 102, bytes(range(16)))[24:].split(b".")[1]
         self.assertEqual(decode(later)["sub"], decode(payload)["sub"])
         self.assertNotEqual(decode(later)["jti"], decode(payload)["jti"])
         self.assertTrue(signature)
@@ -79,4 +82,4 @@ class GameAccountTest(unittest.TestCase):
         for change in ({"online_blocked": True}, {"pid": False}, {"pid": 2**64},
                        {"expires_in": 0}, {"nex_token": "not-an-nx2"}):
             with self.subTest(change=change), self.assertRaises(LoginError):
-                account_frame(valid | change, "12.0.0", 100, bytes(range(16)))
+                account_frame(valid | change, "12.0.1", 100, bytes(range(16)))

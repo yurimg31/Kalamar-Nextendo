@@ -5,7 +5,7 @@ export const app = {
   "nx.openPlaza": "Open Nextendo plaza",
   "nx.plazaHint": "Start in the plaza. Visit the lobby in-game to join friends or create a private battle.",
   "nx.playing": "Nextendo session in progress. Return to the game window to play.",
-  "nx.gameError": "Could not run the Nextendo edition. Check the 12.0.0 installation and try again.",
+  "nx.gameError": "Could not run the Nextendo edition. Check the 12.0.1 installation and try again.",
   "set.hint.nextendo": "Link your Nextendo account to this launcher. Sign-in opens in your browser.",
   "nx.linked": "Linked account: {name}",
   "nx.login": "Sign in with Nextendo",
