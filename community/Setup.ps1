@@ -54,6 +54,34 @@ try {
     $gameRelease = Get-Content -LiteralPath (Join-Path $stage 'bridge/game-version.json') -Raw | ConvertFrom-Json
     $gameVersion = $gameRelease.version
     $prepareArgs = @('-E','-s','-B','-u', (Join-Path $stage 'prepare.py'), $Kalamar)
+    $activeVersion = Join-Path $StateDir 'version.txt'
+    if (Test-Path -LiteralPath $activeVersion) {
+        $installed = (Get-Content -LiteralPath $activeVersion -Raw).Trim()
+        if ($installed -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid installed edition version.' }
+        $receipt = Get-Content -LiteralPath (Join-Path $editions "$installed/installation.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+        if (!$receipt.profile) { throw 'The installed edition has no player profile on record.' }
+        $prepareArgs += '--previous-profile', $receipt.profile
+    } elseif (!(Test-Path -LiteralPath (Join-Path $Kalamar 'nextendo-community/profile'))) {
+        $games = Get-ChildItem -LiteralPath (Join-Path $Kalamar 'work') -Directory -Filter 'splatoon3-*'
+        :profiles foreach ($relative in 'qa-profile','userdata/profile') {
+            foreach ($game in $games) {
+                $candidate = Join-Path $game.FullName $relative
+                $uidPath = Join-Path $candidate 'account.uid'
+                if (!(Test-Path -LiteralPath $uidPath -PathType Leaf)) { continue }
+                $uid = [IO.File]::ReadAllBytes($uidPath)
+                if ($uid.Length -ne 16) { continue }
+                [array]::Reverse($uid)
+                $slot = [BitConverter]::ToString($uid).Replace('-','').ToLowerInvariant()
+                if (!(Test-Path -LiteralPath (Join-Path $candidate "save/$slot/save.dat") -PathType Leaf)) { continue }
+                $choice = [Windows.Forms.MessageBox]::Show("Import this saved character into Kalamar-Nextendo?`n`n$candidate`n`nClose the game before importing. Choose No to skip this save.", 'Kalamar-Nextendo', 'YesNoCancel')
+                if ($choice -eq 'Cancel') { throw 'Setup cancelled.' }
+                if ($choice -eq 'Yes') {
+                    $prepareArgs += '--import-profile', $candidate
+                    break profiles
+                }
+            }
+        }
+    }
     if (!(Test-Path (Join-Path $Kalamar "work/splatoon3-$gameVersion/exefs/main")) -and !(Test-Path (Join-Path $Kalamar "nextendo-community/game-$gameVersion/exefs/main"))) {
         $manifest = Join-Path $Kalamar 'kalamar-install.json'
         $install = if (Test-Path -LiteralPath $manifest) { Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json }

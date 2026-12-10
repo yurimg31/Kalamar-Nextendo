@@ -22,7 +22,37 @@ def write_json(path, value):
     temp.replace(path)
 
 
-def prepare(package, kalamar, base=None, update=None, keys=None):
+def prepare_profile(destination, previous=None, import_from=None):
+    if previous is not None:
+        if not previous.is_absolute() or not (previous / "account.uid").is_file():
+            raise ValueError("The previous player profile is unavailable. Reconnect its drive or restore the profile from backup.")
+        destination = previous
+    elif not destination.exists():
+        with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
+            stage = Path(temp) / "profile"
+            stage.mkdir()
+            if import_from is None:
+                (stage / "account.uid").write_bytes(os.urandom(16))
+            else:
+                uid = (import_from / "account.uid").read_bytes()
+                slot = uid[::-1].hex()
+                save = import_from / "save" / slot
+                if len(uid) != 16 or not (save / "save.dat").is_file():
+                    raise ValueError("The selected save does not match its player identifier.")
+                (stage / "account.uid").write_bytes(uid)
+                shutil.copytree(save, stage / "save" / slot)
+                for name in ("cache", "save-backup", "save-tx"):
+                    if (import_from / name).is_dir():
+                        shutil.copytree(import_from / name, stage / name)
+                if (import_from / "playtime.txt").is_file():
+                    shutil.copy2(import_from / "playtime.txt", stage / "playtime.txt")
+            stage.rename(destination)
+    if not (destination / "account.uid").is_file() or (destination / "account.uid").stat().st_size != 16:
+        raise ValueError("Restore the player profile's account.uid from backup to use its existing save.")
+    return destination
+
+
+def prepare(package, kalamar, base=None, update=None, keys=None, previous_profile=None, import_profile=None):
     engine = package / "engine"
     tools = kalamar / "tools"
     execute = lambda args: subprocess.run([sys.executable, "-B", *map(str, args)], cwd=engine, check=True)
@@ -70,13 +100,7 @@ def prepare(package, kalamar, base=None, update=None, keys=None):
             write_json(staging / "lift/target.json", {"target": TARGET})
             staging.rename(data)
     check_code(data / "exefs")
-    profile.mkdir(exist_ok=True)
-    if not (profile / "account.uid").exists():
-        uid = profile / "account.uid.tmp"
-        uid.write_bytes(os.urandom(16))
-        uid.replace(profile / "account.uid")
-    if len((profile / "account.uid").read_bytes()) != 16:
-        raise ValueError("Invalid Nextendo profile identifier")
+    profile = prepare_profile(profile, previous_profile, import_profile)
     if not (work / "ready.json").is_file() or not (work / "build/splat3.exe").is_file():
         gen = work / "lift"
         existing = available / "lift"
@@ -100,5 +124,9 @@ if __name__ == "__main__":
     parser.add_argument("kalamar", type=Path)
     for key in ("base", "update", "keys"):
         parser.add_argument("--" + key, type=Path)
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--previous-profile", type=Path)
+    profiles.add_argument("--import-profile", type=Path)
     args = parser.parse_args()
-    prepare(Path(__file__).resolve().parent, args.kalamar.resolve(), args.base, args.update, args.keys)
+    prepare(Path(__file__).resolve().parent, args.kalamar.resolve(), args.base, args.update, args.keys,
+            args.previous_profile, args.import_profile)
