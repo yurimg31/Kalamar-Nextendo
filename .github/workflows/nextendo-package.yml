@@ -12,10 +12,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
       - name: Build the native launcher
@@ -39,7 +39,7 @@ jobs:
           python community/package.py package community/vendor launcher/src-tauri/target/release/kalamar.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -c "import shutil; shutil.make_archive('Kalamar-Nextendo-Windows-x64','zip','package')"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Kalamar-Nextendo-Windows-x64
           path: Kalamar-Nextendo-Windows-x64.zip
@@ -51,7 +51,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: Kalamar-Nextendo-Windows-x64
       - name: Publish the tested edition for the desktop updater
